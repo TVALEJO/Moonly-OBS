@@ -5,6 +5,7 @@ import type { TranscribeResult } from '../main/editor/whisper'
 import type { EditorProject } from './editor/model'
 import type { ExportPresetId } from './editor/presets'
 import type { FaceSuggestion } from './editor/reframe'
+import type { Asset, AssetPatch, ImportSummary, LibraryQuery, OnlineResult, WarnMode } from './library'
 import type { CloudProviderId, Goal, MicPreset, Platform, PresetSummary, Quality, SceneTemplateResult, TransitionChoice } from './features'
 import type {
   AppSettings,
@@ -124,6 +125,24 @@ export interface CompanionApi {
   editorVisionInstall(): Promise<IpcRes<null>>
   editorBatchExport(ids: string[], presets: ExportPresetId[]): Promise<IpcRes<null>>
   editorBatchCancel(): Promise<IpcRes<null>>
+  // ---- Biblioteca de recursos
+  libraryList(q: LibraryQuery): Promise<IpcRes<Asset[]>>
+  libraryFavorites(): Promise<IpcRes<Asset[]>>
+  /** Rutas de archivos/carpetas/ZIP soltados en la ventana. */
+  libraryImportPaths(paths: string[]): Promise<IpcRes<ImportSummary>>
+  /** Abre el diálogo para elegir archivos o carpetas. null si se cancela. */
+  libraryImportDialog(folders: boolean): Promise<IpcRes<ImportSummary | null>>
+  libraryImportUrl(url: string): Promise<IpcRes<ImportSummary>>
+  libraryUpdate(id: string, patch: AssetPatch): Promise<IpcRes<Asset>>
+  libraryRemove(id: string): Promise<IpcRes<null>>
+  /** Guarda un pack (ZIP + manifest.json). Devuelve cuántos recursos o null si se cancela. */
+  libraryExportPack(ids: string[]): Promise<IpcRes<number | null>>
+  librarySearchOnline(provider: 'freesound' | 'giphy', q: string): Promise<IpcRes<OnlineResult[]>>
+  libraryDownloadOnline(id: string): Promise<IpcRes<ImportSummary>>
+  libraryAcceptConsent(dontAsk: boolean): Promise<IpcRes<null>>
+  librarySetWarnMode(m: WarnMode): Promise<IpcRes<null>>
+  /** Ruta real de un archivo soltado (webUtils, sin IPC). */
+  pathForFile(f: File): string
 }
 
 export type HelpTopic = 'twitchKey' | 'youtubeKey' | 'googleConsole' | 'ndiRuntime' | 'rclone' | 'youtubeQuota' | 'ffmpeg' | 'python' | 'whisperGpu'

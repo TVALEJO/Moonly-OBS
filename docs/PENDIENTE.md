@@ -12,6 +12,7 @@
 - [x] **Editor, Fase 2:** subtítulos con faster-whisper (palabra a palabra), estilos, edición y ASS/libass con fuentes OFL.
 - [x] **Editor, Fase 3:** momentos automáticos en grabaciones largas (picos de audio, cambios de escena, palabras clave; chat no disponible en Kick).
 - [x] **Editor, Fase 4:** detección de cámara con OpenCV, efectos (zoom, flash, vibración), ducking de la música, exportación por lotes con presets.
+- [x] **Mejora 2, Fase 5:** biblioteca unificada de memes y sonidos (SQLite, importación con validación, loudnorm, WebM con alfa, packs, enlace con anti-SSRF, Freesound/GIPHY opcionales).
 
 ## Verificado en este entorno
 
@@ -106,3 +107,14 @@
 - El zoom siempre es al centro del lienzo.
 
 **Corregido de paso:** al cerrar la app mientras se preparaba la vista previa, el proyecto se quedaba en "Preparando vista previa…" para siempre (ahora se rehace al abrirlo); la conexión entre PCs ya no cambia una IP que funciona por la de un puente de máquina virtual.
+
+## Mejora 2, Fase 5: biblioteca de memes y sonidos
+
+**Verificado:** criterio de aceptación con ffmpeg real (carpeta con 50 sonidos de volúmenes muy distintos y 20 GIFs animados con transparencia → 70 catalogados, 2 archivos falsos rechazados, categorías y búsqueda, sonoridad medida −16 ±1,6 LUFS, transparencia conservada en el WebM); no duplica; pack exportado e importado en otra biblioteca con sus datos; enlace directo y anti-SSRF (localhost, redes privadas, IP de metadatos, DNS mixto, redirecciones, tamaño); Freesound y GIPHY contra un servidor falso con el formato documentado; ZIP con `..`, rutas absolutas, enlaces simbólicos, CRC malo y bombas. En la app (CDP): contenido de arranque, aviso de derechos, importación y búsqueda.
+
+**Sin verificar:** Freesound y GIPHY reales (no hay claves en este equipo); arrastrar y soltar desde el Finder/Explorador (se usa `webUtils.getPathForFile`, documentado en Electron); Windows.
+
+**Limitaciones:**
+- La normalización cambia el archivo guardado en la biblioteca (el original no se toca, pero tampoco se guarda).
+- Las fuentes en línea sólo aparecen si la app se arranca con la variable de entorno.
+

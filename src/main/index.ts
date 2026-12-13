@@ -234,7 +234,51 @@ function registerIpc(c: CompanionCore): void {
       )
       return null
     },
-    editorBatchCancel: () => (c.editor.cancelBatch(), null)
+    editorBatchCancel: () => (c.editor.cancelBatch(), null),
+    // ---- Biblioteca de recursos (todo se valida aquí y en LibraryService)
+    libraryList: (q: unknown) => {
+      const o = (q && typeof q === 'object' ? q : {}) as Record<string, unknown>
+      return c.editor.library.list({
+        text: typeof o.text === 'string' ? o.text.slice(0, 80) : '',
+        kind: o.kind ? oneOf(o.kind, ['sonido', 'musica', 'imagen', 'animacion'], 'tipo') : null,
+        category: typeof o.category === 'string' ? o.category.slice(0, 40) : null,
+        favorites: o.favorites === true,
+        recent: o.recent === true,
+        onlyFree: o.onlyFree === true,
+        limit: typeof o.limit === 'number' ? o.limit : 500
+      })
+    },
+    libraryFavorites: () => c.editor.library.favorites(),
+    libraryImportPaths: (p: unknown) => {
+      if (!Array.isArray(p) || p.length === 0 || p.length > 500) throw new AppError('INVALID_INPUT', 'archivos')
+      return c.editor.library.importPaths(p.map((x) => str(x, 'archivo', 4096)))
+    },
+    libraryImportDialog: async (folders: unknown) => {
+      const devPick = !app.isPackaged ? process.env.OC_PICK_LIBRARY : undefined
+      const r = devPick
+        ? { canceled: false, filePaths: [devPick] }
+        : await dialog.showOpenDialog(win!, {
+            title: folders === true ? 'Elige carpetas con memes y sonidos' : 'Elige memes, sonidos o packs ZIP',
+            properties: folders === true ? ['openDirectory', 'multiSelections'] : ['openFile', 'multiSelections'],
+            filters: folders === true ? [] : [{ name: 'Memes, sonidos y packs', extensions: ['mp3', 'wav', 'ogg', 'opus', 'flac', 'm4a', 'aac', 'png', 'jpg', 'jpeg', 'webp', 'gif', 'mp4', 'mov', 'webm', 'mkv', 'zip'] }]
+          })
+      if (r.canceled || !r.filePaths.length) return null
+      return c.editor.library.importPaths(r.filePaths)
+    },
+    libraryImportUrl: (u: unknown) => c.editor.library.importUrl(str(u, 'enlace', 2048)),
+    libraryUpdate: (id: unknown, p: unknown) => c.editor.library.update(str(id, 'recurso', 16), p),
+    libraryRemove: (id: unknown) => (c.editor.library.remove(str(id, 'recurso', 16)), null),
+    libraryExportPack: async (ids: unknown) => {
+      if (!Array.isArray(ids) || !ids.length || ids.length > 2000) throw new AppError('INVALID_INPUT', 'recursos')
+      const list = ids.map((x) => str(x, 'recurso', 16))
+      const r = await dialog.showSaveDialog(win!, { title: 'Guardar pack', defaultPath: join(app.getPath('documents'), 'Pack OBS Companion.zip'), filters: [{ name: 'Pack ZIP', extensions: ['zip'] }] })
+      if (r.canceled || !r.filePath) return null
+      return c.editor.library.exportPack(list, r.filePath)
+    },
+    librarySearchOnline: (p: unknown, q: unknown) => c.editor.library.searchOnline(oneOf(p, ['freesound', 'giphy'], 'fuente'), str(q, 'búsqueda', 100)),
+    libraryDownloadOnline: (id: unknown) => c.editor.library.downloadOnline(str(id, 'recurso', 48)),
+    libraryAcceptConsent: (d: unknown) => (c.editor.library.acceptConsent(d === true), null),
+    librarySetWarnMode: (m: unknown) => (c.editor.library.setWarnMode(oneOf(m, ['siempre', 'una-vez', 'nunca'], 'modo')), null)
   }
 
   ipcMain.handle(IPC.getState, () => c.getState())

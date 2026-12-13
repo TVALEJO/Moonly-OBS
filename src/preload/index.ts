@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { IPC, type AppState, type CompanionApi } from '@shared/state'
 
 const call = (name: string, ...args: unknown[]) => ipcRenderer.invoke(IPC.call, name, ...args)
@@ -77,6 +77,19 @@ const api: CompanionApi = {
   editorVisionInstall: () => call('editorVisionInstall'),
   editorBatchExport: (ids, presets) => call('editorBatchExport', ids, presets),
   editorBatchCancel: () => call('editorBatchCancel'),
+  libraryList: (q) => call('libraryList', q),
+  libraryFavorites: () => call('libraryFavorites'),
+  libraryImportPaths: (p) => call('libraryImportPaths', p),
+  libraryImportDialog: (f) => call('libraryImportDialog', f),
+  libraryImportUrl: (u) => call('libraryImportUrl', u),
+  libraryUpdate: (id, p) => call('libraryUpdate', id, p),
+  libraryRemove: (id) => call('libraryRemove', id),
+  libraryExportPack: (ids) => call('libraryExportPack', ids),
+  librarySearchOnline: (p, q) => call('librarySearchOnline', p, q),
+  libraryDownloadOnline: (id) => call('libraryDownloadOnline', id),
+  libraryAcceptConsent: (d) => call('libraryAcceptConsent', d),
+  librarySetWarnMode: (m) => call('librarySetWarnMode', m),
+  pathForFile: (f) => webUtils.getPathForFile(f),
   editorWhisperDetect: () => call('editorWhisperDetect')
 }
 

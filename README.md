@@ -102,6 +102,22 @@ En la pantalla *Editor*, tarjeta **Momentos en una grabación larga**: pulsa *El
 
 Los proyectos se guardan solos en la carpeta de datos de la app (`editor/projects`). La vista previa usa una copia ligera de 540p y la exportación usa siempre el vídeo original.
 
+### Memes y sonidos (biblioteca)
+
+Sección *Memes y sonidos*: suelta archivos, carpetas o packs ZIP (o usa *Archivos* / *Carpeta*) y quedan catalogados en un índice SQLite local (`userData/editor/library`).
+
+- **Tipos:** sonidos y música (MP3, WAV, OGG, FLAC, M4A, Opus), imágenes (PNG, JPG, WebP), GIFs y vídeos cortos. El tipo se decide por el contenido real (primeros bytes + ffprobe), no por la extensión; lo sospechoso se rechaza y se explica por qué. Máx. 200 MB por archivo, 15 min de audio, 60 s de animación.
+- **Al importar:** el audio se normaliza con `loudnorm` de ffmpeg en dos pasadas (−16 LUFS, pico −1,5 dBTP) y se dibuja su forma de onda; los GIF y vídeos se convierten a WebM VP9 con transparencia; se crean miniaturas. Los repetidos (mismo hash SHA-256) no se duplican.
+- **Organizar:** categorías (Risas, Sorpresa, Fallo/Error, Épico, Susto, Aplausos, Transiciones, Reacciones, Stickers…), etiquetas editables, favoritos, recientes, búsqueda por texto (Ctrl/Cmd+F) y filtro *Solo libres*. Al pasar el ratón, los sonidos suenan y los GIF se animan.
+- **Packs:** *Exportar lo mostrado como pack* guarda un ZIP con `manifest.json` (nombre, categoría, etiquetas, licencia, atribución). Al importarlo en otra app se recuperan esos datos. El lector de ZIP rechaza rutas con `..`, absolutas, enlaces simbólicos, cifrado y bombas de compresión.
+- **Contenido de arranque:** 6 sonidos (whoosh, pop, ding, bass drop, error, golpe de susto) y 2 stickers (flecha, círculo de resalte) generados por la propia app con ffmpeg: licencia libre. No se incluye ni se descarga material con derechos.
+- **Enlace directo:** pega la URL de un audio, imagen, GIF o vídeo. Sólo http/https, máx. 100 MB, y se bloquean `localhost`, redes privadas, enlace local y metadatos de la nube (anti-SSRF: se comprueban todas las IP del DNS y cada redirección). No hay scrapers de sitios concretos.
+- **Fuentes en línea (opcionales):** sólo aparecen si arrancas la app con la clave en una variable de entorno:
+  - `FREESOUND_API_KEY` → Freesound, filtrado a CC0 (`filter=license:"Creative Commons 0"`); se guarda autor y licencia. La API de Freesound es gratuita sólo para uso no comercial.
+  - `GIPHY_API_KEY` → GIPHY (se muestra "Powered By GIPHY"); sus GIFs se importan como *derechos sin verificar*.
+  - Tenor no está: Google cerró su API a terceros el 30/06/2026.
+- **Licencias:** cada recurso tiene un estado (verde *Libre*, amarillo *Atribución* con su texto, naranja *Derechos sin verificar*), editable con notas. La app no bloquea nada por copyright: la primera vez que importas material sin licencia declarada aparece un aviso que hay que aceptar (se guarda la fecha y la versión del texto).
+
 ### Plugins
 
 El catálogo (`resources/plugins-catalog.json`) se genera con `node scripts/update-catalog.mjs`, que consulta las releases de GitHub y guarda versión, URL y sha256. Solo se descargan archivos de GitHub y se comprueba el sha256 antes de instalar. En Mac se quita la cuarentena de Gatekeeper al plugin instalado. Antes de instalar o actualizar se guarda la versión anterior para poder deshacer. **Cierra OBS** antes de instalar plugins.

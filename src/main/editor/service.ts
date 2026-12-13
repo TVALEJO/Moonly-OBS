@@ -14,6 +14,8 @@ import { applyTemplate, builtInTemplates, templateFromProject } from '../../shar
 import { isInside, moveIntoClips } from '../features/clips'
 import { batchTargets, presetById, type BatchState, type ExportPresetId } from '../../shared/editor/presets'
 import { suggestFromFaces, type FaceSuggestion } from '../../shared/editor/reframe'
+import type { LibraryState } from '../../shared/library'
+import { LibraryService, type LibraryDeps } from '../library/library'
 import type { ScopedLogger } from '../logger'
 import { buildRenderPlan, cutArgs, FONT_FILE, parseProgress, parseStatsTime, proxyArgs, scanArgs, SCAN_RATE, SCENES_FILE, thumbArgs, transcribeAudioArgs, windowAudioArgs, type VideoEncoder } from './renderPlan'
 import { addKeywordScores, DEFAULT_KEYWORDS, DEFAULT_MOMENT_OPTIONS, findMoments, LoudnessMeter, parseSceneTimes, WINDOW_MS, type Moment } from '../../shared/editor/moments'
@@ -45,6 +47,7 @@ export interface EditorState {
   /** Fuentes de los subtítulos disponibles (resources/fonts). */
   captionFonts: boolean
   whisper: WhisperState
+  library: LibraryState
   moments: MomentsState
   batch: BatchState
 }
@@ -88,6 +91,9 @@ export interface EditorDeps {
   /** Sólo pruebas: Python con faster-whisper y carpeta de modelos ya preparados. */
   whisperPython?: string
   whisperModels?: string
+  /** Sólo tests: descarga desde 127.0.0.1 y APIs falsas de la biblioteca. */
+  libraryFetch?: LibraryDeps['fetchOverrides']
+  libraryApiBase?: LibraryDeps['apiBase']
 }
 
 export const EDITED_FOLDER = 'Editados'
@@ -178,6 +184,7 @@ export class EditorService extends EventEmitter {
   private batch: BatchState = { status: 'idle', presets: [], items: [] }
   private locating: Promise<EditorState['ffmpeg']> | null = null
   readonly whisper: WhisperManager
+  readonly library: LibraryService
   private readonly fontsDir: string | null
   private asrCanceled = false
   private moments: MomentsState = { vod: null, status: 'idle', phase: null, progress: 0, moments: [], warnings: [], error: null, cutting: null }
@@ -202,6 +209,14 @@ export class EditorService extends EventEmitter {
       modelsDir: d.whisperModels
     })
     this.whisper.on('change', () => this.changed())
+    this.library = new LibraryService({
+      rootDir: join(d.rootDir, 'library'),
+      log: d.log,
+      tools: () => (this.ffmpeg && this.ffprobe ? { ffmpeg: this.ffmpeg, ffprobe: this.ffprobe } : null),
+      fetchOverrides: d.libraryFetch,
+      apiBase: d.libraryApiBase
+    })
+    this.library.on('change', () => this.changed())
   }
 
   get projectsDir(): string {
@@ -229,6 +244,7 @@ export class EditorService extends EventEmitter {
       exportDir: this.exportDir,
       captionFonts: !!this.fontsDir,
       whisper: this.whisper.state(),
+      library: this.library.state(),
       batch: {
         ...this.batch,
         presets: [...this.batch.presets],
@@ -245,7 +261,14 @@ export class EditorService extends EventEmitter {
     this.loadSummaries()
     this.loadTemplates()
     void this.whisper.ensureDetected().catch(() => undefined)
+    try {
+      this.library.start()
+    } catch (e) {
+      this.d.log.error('No se pudo abrir la biblioteca', { e: String(e) })
+    }
     await this.ensureLocated()
+    // Sonidos y stickers sintéticos la primera vez (biblioteca vacía).
+    if (this.ffmpegInfo.ok) void this.library.seedStarter().catch(() => undefined)
   }
 
   /** La interfaz puede pedir abrir un clip antes de que termine el arranque: espera a la búsqueda. */
@@ -258,6 +281,7 @@ export class EditorService extends EventEmitter {
     for (const p of this.procs.values()) p.kill('SIGKILL')
     this.procs.clear()
     this.whisper.stop()
+    this.library.stop()
   }
 
   // ------------------------------------------------------------------ ffmpeg
@@ -441,6 +465,7 @@ export class EditorService extends EventEmitter {
   /** Archivo que sirve el protocolo oc-media://. Siempre confinado a userData/editor o Clips OBS. */
   mediaFile(kind: string, id: string, name?: string): string | null {
     try {
+      if (kind === 'lib') return this.library.mediaFile(id, name)
       if (kind === 'font') return id === 'default' ? this.fontFile : this.fontsDir && CAPTION_FONT_IDS.includes(id as CaptionFontId) ? join(this.fontsDir, CAPTION_FONTS[id as CaptionFontId].file) : null
       const dir = this.dir(id)
       if (kind === 'proxy') {

@@ -36,3 +36,6 @@ Textos de la interfaz y errores en español. Estilo visual: violeta nocturno, si
   Tests reales opcionales: `OC_TEST_WHISPER_PY` y `OC_TEST_WHISPER_MODELS`.
 - Efectos (`src/shared/editor/effects.ts`): misma envolvente en JS (vista previa) y en expresiones de ffmpeg (`zoompan`, flash con `fade` de alfa).
   Cámara: `resources/editor/detect.py` (OpenCV 4.x, Haar) + `src/shared/editor/reframe.ts`. Lotes: `src/shared/editor/presets.ts`.
+- Biblioteca (`src/main/library`, `src/shared/library.ts`, LibraryScreen): índice `node:sqlite`, ZIP propio seguro (`zip.ts`),
+  descargas con anti-SSRF (`fetch.ts`). Archivos servidos por `oc-media://lib/<id>/<file|thumb>`. Claves de Freesound/GIPHY sólo por entorno.
+

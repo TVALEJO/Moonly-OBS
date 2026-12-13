@@ -53,6 +53,14 @@ export type ErrorCode =
   | 'VISION_NOT_READY'
   | 'VISION_FAILED'
   | 'EDITOR_TOO_LONG'
+  | 'LIBRARY_FAILED'
+  | 'LIBRARY_NOT_FOUND'
+  | 'LIBRARY_REJECTED'
+  | 'LIBRARY_URL'
+  | 'LIBRARY_ONLINE'
+  | 'CONSENT_REQUIRED'
+  | 'UPDATE_FAILED'
+  | 'UPDATE_BUSY'
   | 'UNKNOWN'
 
 export const USER_MESSAGES: Record<ErrorCode, string> = {
@@ -117,6 +125,14 @@ export const USER_MESSAGES: Record<ErrorCode, string> = {
   VISION_INSTALL_FAILED: 'No se pudo instalar OpenCV. Comprueba la conexión a internet y vuelve a intentarlo; el detalle está en los registros.',
   VISION_NOT_READY: 'La detección de cámara aún no está instalada.',
   EDITOR_TOO_LONG: 'El clip es demasiado largo para las plataformas elegidas.',
+  LIBRARY_FAILED: 'La biblioteca no está disponible. El detalle está en los registros.',
+  LIBRARY_NOT_FOUND: 'Ese recurso ya no está en la biblioteca.',
+  LIBRARY_REJECTED: 'El archivo no se ha importado.',
+  LIBRARY_URL: 'No se pudo usar ese enlace.',
+  LIBRARY_ONLINE: 'La búsqueda en línea no ha funcionado. Revisa la conexión y la API key.',
+  CONSENT_REQUIRED: 'Antes hay que aceptar el aviso sobre material con derechos.',
+  UPDATE_FAILED: 'No se pudo actualizar la app. Sigues con la versión actual; el detalle está en los registros.',
+  UPDATE_BUSY: 'Hay un render, transcripción o análisis en curso: la actualización espera a que termine.',
   VISION_FAILED: 'No se pudo analizar el vídeo para buscar la cámara. El detalle está en los registros.',
   UNKNOWN: 'Ocurrió un error inesperado. Revisa los registros para más detalle.'
 }

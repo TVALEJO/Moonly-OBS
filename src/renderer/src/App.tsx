@@ -13,6 +13,7 @@ import { NetTestScreen } from './screens/NetTestScreen'
 import { RoleScreen } from './screens/RoleScreen'
 import { SettingsScreen } from './screens/SettingsScreen'
 import { useAppState } from './store'
+import { LibraryScreen } from './screens/LibraryScreen'
 
 const TITLES: Record<View, { title: string; lede: (game: boolean) => string }> = {
   link: {
@@ -28,6 +29,7 @@ const TITLES: Record<View, { title: string; lede: (game: boolean) => string }> =
   wizard: { title: 'Asistente', lede: () => 'Transmitir o grabar en tres pasos, con la mejor configuración para tu equipo.' },
   clips: { title: 'Clips', lede: (game) => (game ? 'Guarda jugadas desde esta PC con un atajo de teclado.' : 'Guarda las mejores jugadas y súbelas a la nube.') },
   editor: { title: 'Editor', lede: () => 'Convierte tus clips en vídeos verticales para TikTok, Shorts y Reels. Todo en local, sin marca de agua.' },
+  library: { title: 'Memes y sonidos', lede: () => 'Tu biblioteca de sonidos, memes, GIFs y stickers: arrastra archivos, carpetas o packs ZIP y quedan catalogados con el volumen igualado.' },
   scenes: { title: 'Escenas y audio', lede: () => 'Plantillas de escenas, transiciones y un micrófono que suena bien.' },
   plugins: { title: 'Plugins', lede: () => 'Instala plugins verificados para OBS con un clic, y vuelve atrás si algo no te gusta.' }
 }
@@ -93,6 +95,7 @@ export function App() {
               />
             )}
             {current === 'editor' && <EditorScreen state={state} openClip={editClip} onOpened={() => setEditClip(null)} />}
+            {current === 'library' && <LibraryScreen state={state} />}
             {current === 'scenes' && <ScenesScreen state={state} />}
             {current === 'plugins' && <PluginsScreen state={state} />}
             {current === 'link' && (game ? <GameScreen state={state} /> : <BroadcastScreen state={state} onNetTest={() => setView('nettest')} />)}
