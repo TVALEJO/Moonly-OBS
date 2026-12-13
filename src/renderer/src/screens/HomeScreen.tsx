@@ -5,7 +5,7 @@ import { useAction } from '../store'
 import { ObsCard } from './ObsCard'
 import type { View } from '../components/Sidebar'
 
-const HOTKEY_SCENES = ['Companion - Juego', 'Companion - Empezamos', 'Companion - Vuelvo enseguida', 'Companion - Final']
+const HOTKEY_SCENES = ['Companion - Juego', 'Companion - Iniciando', 'Companion - Ya volvemos', 'Companion - Fin']
 
 /** Panel principal de la PC de emisión: estado en directo, escenas, clips y subidas. */
 export function HomeScreen({ state, go }: { state: AppState; go: (v: View) => void }) {

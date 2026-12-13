@@ -18,6 +18,7 @@ export function ScenesScreen({ state }: { state: AppState }) {
   return (
     <div className="grid">
       <TemplatesCard state={state} />
+      <SceneImagesCard state={state} />
       <TransitionCard state={state} />
       <MicSection state={state} />
     </div>
@@ -30,7 +31,7 @@ function TemplatesCard({ state }: { state: AppState }) {
   const mod = state.platform === 'darwin' ? 'Cmd + Opción' : 'Ctrl + Alt'
   return (
     <Card title="Plantillas de escenas" icon="scenes">
-      <p className="muted">Crea “Empezamos”, “Vuelvo enseguida” y “Final” con fondo y título. Nunca sobrescribe escenas que ya existan.</p>
+      <p className="muted">Crea “Iniciando”, “Ya volvemos” y “Fin” con fondo, un hueco para tu imagen y título. “Juego” aparece al conectar la PC de juego. Nunca sobrescribe escenas que ya existan.</p>
       <Button icon="wand" pending={create.pending} onClick={() => void create.run().then((r) => r && setRes(r))}>
         Crear escenas
       </Button>
@@ -51,13 +52,57 @@ function TemplatesCard({ state }: { state: AppState }) {
         <div>
           <div className="setting-name">Atajos de escena</div>
           <div className="muted small">
-            {mod} + 1 Juego, 2 Empezamos, 3 Vuelvo enseguida, 4 Final.
+            {mod} + 1 Juego, 2 Iniciando, 3 Ya volvemos, 4 Fin.
             {state.features.hotkeys.scenes && !state.features.hotkeys.scenesOk ? ' Alguno está ocupado por otra app.' : ''}
           </div>
         </div>
         <Switch label="Atajos de escena" checked={state.settings.sceneHotkeys} onChange={(v) => void window.companion.updateSettings({ sceneHotkeys: v })} />
       </div>
       <ErrorNote error={create.error} onClose={create.clearError} />
+    </Card>
+  )
+}
+
+const SCENES: { key: 'starting' | 'game' | 'brb' | 'ending'; name: string; scene: string; hint: string }[] = [
+  { key: 'starting', name: 'Iniciando', scene: 'Companion - Iniciando', hint: 'Fondo a pantalla completa (1920×1080).' },
+  { key: 'game', name: 'Juego', scene: 'Companion - Juego', hint: 'Marco encima del juego: usa un PNG con el centro transparente.' },
+  { key: 'brb', name: 'Ya volvemos', scene: 'Companion - Ya volvemos', hint: 'Fondo a pantalla completa (1920×1080).' },
+  { key: 'ending', name: 'Fin', scene: 'Companion - Fin', hint: 'Fondo a pantalla completa (1920×1080).' }
+]
+
+function SceneImagesCard({ state }: { state: AppState }) {
+  const choose = useAction(window.companion.chooseSceneImage)
+  const clear = useAction(window.companion.clearSceneImage)
+  const go = useAction(window.companion.switchScene)
+  const imgs = state.settings.sceneImages ?? {}
+  return (
+    <Card title="Imágenes de las escenas" icon="image">
+      <p className="muted small">Pon tu diseño en cada escena. La imagen se copia a la app, así que puedes mover o borrar el original. Con imagen, el título de texto se oculta.</p>
+      <ul className="list">
+        {SCENES.map((s) => {
+          const file = imgs[s.key]
+          return (
+            <li key={s.key}>
+              <div className="grow">
+                <div>{s.name}</div>
+                <div className="muted small ellipsis" title={file ?? ''}>{file ? `Imagen: ${file.split(/[\\/]/).pop()}` : s.hint}</div>
+              </div>
+              <Button variant="ghost" size="sm" onClick={() => void go.run(s.scene)}>
+                Ver
+              </Button>
+              {file && (
+                <Button variant="ghost" size="sm" icon="trash" pending={clear.pending} onClick={() => void clear.run(s.key)}>
+                  Quitar
+                </Button>
+              )}
+              <Button variant="secondary" size="sm" icon="folder" pending={choose.pending} onClick={() => void choose.run(s.key)}>
+                {file ? 'Cambiar' : 'Elegir imagen'}
+              </Button>
+            </li>
+          )
+        })}
+      </ul>
+      <ErrorNote error={choose.error ?? clear.error ?? go.error} onClose={() => (choose.clearError(), clear.clearError(), go.clearError())} />
     </Card>
   )
 }
@@ -118,7 +163,8 @@ function TransitionCard({ state }: { state: AppState }) {
 const PRESETS: { value: MicPreset; title: string; text: string }[] = [
   { value: 'suave', title: 'Habitación tranquila', text: 'Limpieza ligera, casi no toca tu voz.' },
   { value: 'normal', title: 'Normal', text: 'Quita ventilador y teclado suave e iguala el volumen.' },
-  { value: 'fuerte', title: 'Mucho ruido', text: 'Teclado mecánico o casa ruidosa. Algo más procesado.' }
+  { value: 'fuerte', title: 'Mucho ruido', text: 'Teclado mecánico o casa ruidosa. Algo más procesado.' },
+  { value: 'asmr', title: 'Voz suave (ASMR)', text: 'Voz baja y tranquila: más cálida, cercana y con aire, sin cortar susurros.' }
 ]
 
 /** En la Mac emparejada el micro puede estar en la PC de juego (por defecto) o en la propia Mac. */

@@ -104,6 +104,8 @@ export interface CompanionApi {
   remoteMicMeasure(): Promise<IpcRes<number | null>>
   setTransition(choice: TransitionChoice, durationMs: number): Promise<IpcRes<null>>
   chooseStinger(durationMs: number): Promise<IpcRes<null>>
+  chooseSceneImage(key: 'game' | 'starting' | 'brb' | 'ending'): Promise<IpcRes<null>>
+  clearSceneImage(key: 'game' | 'starting' | 'brb' | 'ending'): Promise<IpcRes<null>>
   backupNow(): Promise<IpcRes<null>>
   restoreBackup(id: string): Promise<IpcRes<null>>
   openBackupsDir(): Promise<IpcRes<null>>

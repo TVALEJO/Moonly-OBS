@@ -154,7 +154,7 @@ export class PeerServer {
           return this.send(res, 200, { ok: true, data: null })
         }
         if (method === 'POST' && url.pathname === '/mic/apply') {
-          if (b.preset !== 'suave' && b.preset !== 'normal' && b.preset !== 'fuerte') throw new AppError('INVALID_INPUT', 'preset')
+          if (b.preset !== 'suave' && b.preset !== 'normal' && b.preset !== 'fuerte' && b.preset !== 'asmr') throw new AppError('INVALID_INPUT', 'preset')
           const g = typeof b.gainDb === 'number' && Number.isFinite(b.gainDb) ? Math.max(-10, Math.min(20, b.gainDb)) : 0
           return this.send(res, 200, { ok: true, data: await mic.apply(b.preset, g) })
         }

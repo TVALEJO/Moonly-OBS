@@ -163,10 +163,10 @@ function registerIpc(c: CompanionCore): void {
     setMicDevice: (id: unknown) => h.setMicDevice(str(id, 'micro', 500)).then(() => null),
     setMetering: (on: unknown) => h.setMetering(on === true).then(() => null),
     measureMic: () => h.measureMic(),
-    applyMic: (p: unknown, g: unknown) => h.applyMic(oneOf(p, ['suave', 'normal', 'fuerte'], 'preset'), typeof g === 'number' ? g : 0),
+    applyMic: (p: unknown, g: unknown) => h.applyMic(oneOf(p, ['suave', 'normal', 'fuerte', 'asmr'], 'preset'), typeof g === 'number' ? g : 0),
     remoteMicInfo: () => c.remoteMicInfo(),
     remoteMicDevice: (id: unknown) => c.remoteMicDevice(str(id, 'micro', 500)).then(() => null),
-    remoteMicApply: (p: unknown, g: unknown) => c.remoteMicApply(oneOf(p, ['suave', 'normal', 'fuerte'], 'preset'), typeof g === 'number' && Number.isFinite(g) ? g : 0),
+    remoteMicApply: (p: unknown, g: unknown) => c.remoteMicApply(oneOf(p, ['suave', 'normal', 'fuerte', 'asmr'], 'preset'), typeof g === 'number' && Number.isFinite(g) ? g : 0),
     remoteMicMeasure: () => c.remoteMicMeasure(),
     setTransition: (ch: unknown, ms: unknown) => h.setTransition(oneOf(ch, ['cut', 'fade', 'stinger'], 'transición'), typeof ms === 'number' ? ms : 300, null).then(() => null),
     chooseStinger: async (ms: unknown) => {
@@ -175,6 +175,14 @@ function registerIpc(c: CompanionCore): void {
       await h.setTransition('stinger', typeof ms === 'number' ? ms : 1000, r.filePaths[0])
       return null
     },
+    chooseSceneImage: async (key: unknown) => {
+      const k = oneOf<'game' | 'starting' | 'brb' | 'ending'>(key, ['game', 'starting', 'brb', 'ending'], 'escena')
+      const r = await dialog.showOpenDialog(win!, { title: 'Elige la imagen de la escena', properties: ['openFile'], filters: [{ name: 'Imagen', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'] }] })
+      if (r.canceled || !r.filePaths[0]) return null
+      await h.setSceneImage(k, r.filePaths[0])
+      return null
+    },
+    clearSceneImage: (key: unknown) => h.setSceneImage(oneOf<'game' | 'starting' | 'brb' | 'ending'>(key, ['game', 'starting', 'brb', 'ending'], 'escena'), null).then(() => null),
     backupNow: () => (h.backupNow(), null),
     restoreBackup: (id: unknown) => h.restore(str(id, 'copia', 64)).then(() => null),
     openBackupsDir: () => h.openBackupsDir().then(() => null),

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, statSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { AppError, toAppError } from '@shared/errors'
 import type {
@@ -36,7 +36,11 @@ import {
   planTemplates,
   planTransition,
   suggestGainDb,
-  type TransitionInfo
+  type TransitionInfo,
+  IMAGE_EXT,
+  sceneImageInput,
+  sceneImageTransform,
+  type SceneKey
 } from './features/scenes'
 import type { ScopedLogger } from './logger'
 import type { ObsController } from './obs/controller'
@@ -407,6 +411,52 @@ export class FeatureHub {
     return { created: plan.created, skipped: plan.skipped, warnings }
   }
 
+  /**
+   * Pone (o quita, con file = null) tu imagen en una escena. Se copia a la carpeta de datos de la app
+   * para que no se pierda si mueves el original. Con imagen, el título de texto se oculta.
+   */
+  async setSceneImage(key: SceneKey, file: string | null): Promise<void> {
+    this.requireObs()
+    if (!['game', 'starting', 'brb', 'ending'].includes(key)) throw new AppError('INVALID_INPUT', 'escena')
+    const obs = this.d.obs
+    const scene = SCENE_NAMES[key]
+    const scenes = await obs.call<{ scenes: { sceneName: string }[] }>('GetSceneList')
+    if (!scenes.scenes.some((s) => s.sceneName === scene))
+      throw new AppError('INVALID_INPUT', 'sin escena', key === 'game' ? 'La escena Juego aparece al conectar la PC de juego (sección Conexión).' : 'Crea primero las escenas (botón Crear escenas).')
+    const dir = join(this.d.userDataDir, 'scene-images')
+    let target = ''
+    if (file) {
+      const ext = extname(file).toLowerCase()
+      if (!IMAGE_EXT.includes(ext) || !existsSync(file) || !statSync(file).isFile()) throw new AppError('INVALID_INPUT', 'imagen', 'Elige una imagen PNG, JPG, WebP, GIF o BMP.')
+      if (statSync(file).size > 50 * 1024 * 1024) throw new AppError('INVALID_INPUT', 'imagen grande', 'La imagen pesa más de 50 MB.')
+      mkdirSync(dir, { recursive: true })
+      for (const f of readdirSync(dir)) if (f.startsWith(`${key}-`)) rmSync(join(dir, f), { force: true })
+      target = join(dir, `${key}-${Date.now()}${ext}`)
+      copyFileSync(file, target)
+    }
+    const input = sceneImageInput(key)
+    const inputs = await obs.call<{ inputs: { inputName: string }[] }>('GetInputList')
+    let itemId: number | null = null
+    if (!inputs.inputs.some((i) => i.inputName === input)) {
+      if (!target) return
+      const kinds = await obs.call<{ inputKinds: string[] }>('GetInputKindList', { unversioned: false })
+      const kind = kinds.inputKinds.find((k) => k === 'image_source') ?? 'image_source'
+      const r = await obs.call<{ sceneItemId: number }>('CreateInput', { sceneName: scene, inputName: input, inputKind: kind, inputSettings: { file: target }, sceneItemEnabled: true })
+      itemId = r.sceneItemId
+    } else {
+      await obs.call('SetInputSettings', { inputName: input, inputSettings: { file: target }, overlay: true })
+      itemId = (await obs.call<{ sceneItemId: number }>('GetSceneItemId', { sceneName: scene, sourceName: input }).catch(() => ({ sceneItemId: -1 }))).sceneItemId
+      if (itemId < 0) itemId = (await obs.call<{ sceneItemId: number }>('CreateSceneItem', { sceneName: scene, sourceName: input })).sceneItemId
+    }
+    if (target) await obs.call('SetSceneItemTransform', { sceneName: scene, sceneItemId: itemId, sceneItemTransform: sceneImageTransform(key, await this.canvas()) }).catch(() => undefined)
+    // El título se oculta con imagen y vuelve sin ella.
+    const title = await obs.call<{ sceneItemId: number }>('GetSceneItemId', { sceneName: scene, sourceName: `${scene} · Título` }).catch(() => null)
+    if (title) await obs.call('SetSceneItemEnabled', { sceneName: scene, sceneItemId: title.sceneItemId, sceneItemEnabled: !target }).catch(() => undefined)
+    this.d.settings.update({ sceneImages: { ...this.d.settings.get().sceneImages, [key]: target || null } })
+    this.set({})
+    this.d.notify('success', target ? 'Imagen puesta en la escena.' : 'Imagen quitada.')
+  }
+
   async switchScene(name: string): Promise<void> {
     this.requireObs()
     if (typeof name !== 'string' || name.length > 200) throw new AppError('INVALID_INPUT', 'escena')
@@ -468,7 +518,7 @@ export class FeatureHub {
 
   async applyMic(preset: MicPreset, gainDb: number): Promise<string[]> {
     this.requireObs()
-    if (!['suave', 'normal', 'fuerte'].includes(preset)) throw new AppError('INVALID_INPUT', 'preset')
+    if (!['suave', 'normal', 'fuerte', 'asmr'].includes(preset)) throw new AppError('INVALID_INPUT', 'preset')
     const g = Number.isFinite(gainDb) ? Math.max(-10, Math.min(20, gainDb)) : 0
     const obs = this.d.obs
     if (!this.state.mic.ready) await this.ensureMic()

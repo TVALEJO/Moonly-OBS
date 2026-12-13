@@ -49,6 +49,8 @@ export interface AppSettings {
   /** De qué PC sale el micro: la de juego (llega con el juego por NDI/SRT) o esta Mac. */
   micSource: 'game' | 'local'
   stingerPath: string | null
+  /** Imágenes de las escenas (copias en la carpeta de datos de la app). */
+  sceneImages: Partial<Record<'game' | 'starting' | 'brb' | 'ending', string | null>>
 }
 
 export interface ObsInstallInfo {

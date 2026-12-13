@@ -17,9 +17,9 @@ import { NAMES } from '../roles/transport'
 
 export const SCENE_NAMES = {
   game: NAMES.receiveScene,
-  starting: 'Companion - Empezamos',
-  brb: 'Companion - Vuelvo enseguida',
-  ending: 'Companion - Final'
+  starting: 'Companion - Iniciando',
+  brb: 'Companion - Ya volvemos',
+  ending: 'Companion - Fin'
 } as const
 
 export const MIC_INPUT = 'Companion - Micrófono'
@@ -70,14 +70,15 @@ export interface TemplatePlan {
 }
 
 const TEMPLATE_TEXT: Record<'starting' | 'brb' | 'ending', string> = {
-  starting: 'Empezamos en breve',
-  brb: 'Vuelvo enseguida',
+  starting: 'Iniciando…',
+  brb: 'Ya volvemos',
   ending: 'Gracias por acompañarme'
 }
 
 /** Escenas de inicio / pausa / final. Nunca sobrescribe una escena existente. */
 export function planTemplates(input: TemplatePlanInput): TemplatePlan {
   const color = resolveKind(input.inputKinds, 'color_source')
+  const image = resolveKind(input.inputKinds, 'image_source')
   const text = resolveKind(input.inputKinds, input.platform === 'win32' ? 'text_gdiplus' : 'text_ft2_source') ?? resolveKind(input.inputKinds, 'text_gdiplus') ?? resolveKind(input.inputKinds, 'text_ft2_source')
   const plan: TemplatePlan = { requests: [], created: [], skipped: [], warnings: [] }
   if (!color) plan.warnings.push('Tu OBS no tiene la fuente de color; las escenas tendrán fondo negro.')
@@ -101,6 +102,12 @@ export function planTemplates(input: TemplatePlanInput): TemplatePlan {
           sceneItemEnabled: true
         }
       })
+    // Hueco para tu imagen (vacía hasta que la elijas en Escenas y audio).
+    if (image)
+      plan.requests.push({
+        requestType: 'CreateInput',
+        requestData: { sceneName: scene, inputName: sceneImageInput(key), inputKind: image, inputSettings: { file: '' }, sceneItemEnabled: true }
+      })
     if (text)
       plan.requests.push({
         requestType: 'CreateInput',
@@ -108,6 +115,33 @@ export function planTemplates(input: TemplatePlanInput): TemplatePlan {
       })
   }
   return plan
+}
+
+// ------------------------------------------------------------------ imágenes de escena
+
+export type SceneKey = 'game' | 'starting' | 'brb' | 'ending'
+export const SCENE_KEYS: readonly SceneKey[] = ['starting', 'game', 'brb', 'ending']
+export const IMAGE_EXT = ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp']
+
+/** Fuente de imagen de cada escena (image_source, clave "file"; verificado en image-source.c). */
+export function sceneImageInput(key: SceneKey): string {
+  return `${SCENE_NAMES[key]} · Imagen`
+}
+
+/**
+ * Transform para la imagen: en Iniciando / Ya volvemos / Fin cubre todo el lienzo (fondo); en Juego
+ * se estira encima de la señal (para un marco PNG con transparencia).
+ */
+export function sceneImageTransform(key: SceneKey, canvas: Canvas): Record<string, unknown> {
+  return {
+    positionX: 0,
+    positionY: 0,
+    alignment: 5,
+    boundsType: key === 'game' ? 'OBS_BOUNDS_STRETCH' : 'OBS_BOUNDS_SCALE_OUTER',
+    boundsAlignment: 0,
+    boundsWidth: canvas.width,
+    boundsHeight: canvas.height
+  }
 }
 
 /** Transform para centrar un elemento (alignment 0 = centro en OBS). */
@@ -120,7 +154,8 @@ export function centerTransform(canvas: Canvas): Record<string, unknown> {
 export const MIC_PRESET_LABEL: Record<MicPreset, { title: string; text: string }> = {
   suave: { title: 'Habitación tranquila', text: 'Limpieza ligera: casi no toca tu voz.' },
   normal: { title: 'Normal', text: 'Quita ventiladores y teclado suave, iguala el volumen.' },
-  fuerte: { title: 'Mucho ruido', text: 'Para teclados mecánicos o casa con ruido. La voz puede sonar algo más procesada.' }
+  fuerte: { title: 'Mucho ruido', text: 'Para teclados mecánicos o casa con ruido. La voz puede sonar algo más procesada.' },
+  asmr: { title: 'Voz suave (ASMR)', text: 'Voz baja y tranquila: la sube con cuidado, más cálida y con aire, sin cortar susurros.' }
 }
 
 interface FilterSpec {
@@ -132,6 +167,20 @@ interface FilterSpec {
 export function micFilterSpecs(preset: MicPreset, gainDb: number): FilterSpec[] {
   const out: FilterSpec[] = []
   if (Math.abs(gainDb) >= 0.5) out.push({ base: 'gain_filter', name: `${FILTER_PREFIX}Ganancia`, settings: { db: gainDb } })
+  if (preset === 'asmr') {
+    // Voz suave estilo ASMR (IDs y rangos verificados en obs-filters/*.c):
+    //  - rnnoise limpia el fondo sin comerse los susurros;
+    //  - expansor (no puerta) 2:1 bajo −45 dB: baja la sala y respiraciones sin cortar de golpe;
+    //  - EQ de 3 bandas (cortes a 800 Hz y 5 kHz): +2 graves (calidez), −1 medios, +3 agudos (aire);
+    //  - compresor suave 3:1 desde −28 dB con +6 dB de ganancia: la voz baja se oye cerca y estable;
+    //  - limitador a −3 dB por si te ríes o golpeas el micro.
+    out.push({ base: 'noise_suppress_filter', name: `${FILTER_PREFIX}Supresión de ruido`, settings: { method: 'rnnoise' } })
+    out.push({ base: 'expander_filter', name: `${FILTER_PREFIX}Expansor suave`, settings: { presets: 'expander', ratio: 2, threshold: -45, attack_time: 10, release_time: 150, output_gain: 0, detector: 'RMS' } })
+    out.push({ base: 'basic_eq_filter', name: `${FILTER_PREFIX}Ecualizador cálido`, settings: { low: 2, mid: -1, high: 3 } })
+    out.push({ base: 'compressor_filter', name: `${FILTER_PREFIX}Compresor`, settings: { ratio: 3, threshold: -28, attack_time: 15, release_time: 150, output_gain: 6 } })
+    out.push({ base: 'limiter_filter', name: `${FILTER_PREFIX}Limitador`, settings: { threshold: -3, release_time: 60 } })
+    return out
+  }
   out.push({
     base: 'noise_suppress_filter',
     name: `${FILTER_PREFIX}Supresión de ruido`,

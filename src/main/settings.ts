@@ -39,7 +39,8 @@ export function defaultSettings(): AppSettings {
     sceneHotkeys: true,
     micPreset: null,
     micSource: 'game',
-    stingerPath: null
+    stingerPath: null,
+    sceneImages: {}
   }
 }
 
@@ -90,7 +91,15 @@ export function sanitizeSettings(raw: unknown, base = defaultSettings()): AppSet
   }
   if (typeof r.sceneHotkeys === 'boolean') s.sceneHotkeys = r.sceneHotkeys
   if (r.micSource === 'game' || r.micSource === 'local') s.micSource = r.micSource
-  if (r.micPreset === null || r.micPreset === 'suave' || r.micPreset === 'normal' || r.micPreset === 'fuerte') s.micPreset = r.micPreset ?? s.micPreset
+  if (r.micPreset === null || r.micPreset === 'suave' || r.micPreset === 'normal' || r.micPreset === 'fuerte' || r.micPreset === 'asmr') s.micPreset = r.micPreset ?? s.micPreset
+  if (r.sceneImages && typeof r.sceneImages === 'object') {
+    const out: AppSettings['sceneImages'] = {}
+    for (const k of ['game', 'starting', 'brb', 'ending'] as const) {
+      const v = (r.sceneImages as Record<string, unknown>)[k]
+      if (v === null || (typeof v === 'string' && v.length < 1024)) out[k] = v as string | null
+    }
+    s.sceneImages = out
+  }
   if (r.stingerPath === null || (typeof r.stingerPath === 'string' && r.stingerPath.length < 1024)) s.stingerPath = r.stingerPath ?? s.stingerPath
   return s
 }

@@ -108,9 +108,9 @@ describe('Fase 4: escenas, micro y transiciones', () => {
   })
 
   it('plantillas: no sobrescribe escenas existentes y usa fuentes reales', () => {
-    const plan = planTemplates({ inputKinds: kinds, existingScenes: ['Companion - Final'], platform: 'darwin', canvas: { width: 1920, height: 1080 } })
-    expect(plan.created).toEqual(['Companion - Empezamos', 'Companion - Vuelvo enseguida'])
-    expect(plan.skipped).toEqual(['Companion - Final'])
+    const plan = planTemplates({ inputKinds: kinds, existingScenes: ['Companion - Fin'], platform: 'darwin', canvas: { width: 1920, height: 1080 } })
+    expect(plan.created).toEqual(['Companion - Iniciando', 'Companion - Ya volvemos'])
+    expect(plan.skipped).toEqual(['Companion - Fin'])
     const inputs = plan.requests.filter((r) => r.requestType === 'CreateInput').map((r) => (r.requestData as any).inputKind)
     expect(inputs).toContain('color_source_v3')
     expect(inputs).toContain('text_ft2_source_v2')
@@ -214,5 +214,23 @@ describe('Kick', () => {
     const url = 'rtmps://fa723fc1b171.global-contribute.live-video.net/app'
     expect(streamServiceRequest('kick', 'sk_us-west-2_abc', url).requestData).toEqual({ streamServiceType: 'rtmp_custom', streamServiceSettings: { server: url, key: 'sk_us-west-2_abc', use_auth: false } })
     expect(() => streamServiceRequest('kick', 'k', null)).toThrow()
+  })
+})
+
+describe('Micro: voz suave (ASMR)', () => {
+  it('expansor suave, EQ cálido y compresor con ganancia, dentro de los rangos de OBS', async () => {
+    const { micFilterSpecs, planMicFilters } = await import('../src/main/features/scenes')
+    const f = micFilterSpecs('asmr', 0)
+    const by = (b: string) => f.find((x) => x.base === b)!.settings as Record<string, number | string>
+    expect(f.map((x) => x.base)).toEqual(['noise_suppress_filter', 'expander_filter', 'basic_eq_filter', 'compressor_filter', 'limiter_filter'])
+    expect(by('expander_filter')).toMatchObject({ presets: 'expander', detector: 'RMS' })
+    expect(by('expander_filter').ratio).toBeGreaterThanOrEqual(1)
+    expect(by('expander_filter').ratio).toBeLessThanOrEqual(20)
+    for (const k of ['low', 'mid', 'high']) expect(Math.abs(by('basic_eq_filter')[k] as number)).toBeLessThanOrEqual(20)
+    expect(by('compressor_filter').threshold).toBeGreaterThanOrEqual(-60)
+    expect(f.some((x) => x.base === 'noise_gate_filter')).toBe(false)
+    const plan = planMicFilters('Mic', 'asmr', 2, ['gain_filter', 'noise_suppress_filter_v2', 'expander_filter', 'basic_eq_filter', 'compressor_filter', 'limiter_filter'], [])
+    expect(plan.missing).toEqual([])
+    expect(plan.requests.map((r) => (r.requestData as { filterKind: string }).filterKind)).toContain('noise_suppress_filter_v2')
   })
 })

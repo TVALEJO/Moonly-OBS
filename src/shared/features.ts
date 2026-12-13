@@ -67,7 +67,7 @@ export interface ClipInfo {
   createdAt: number
 }
 
-export type MicPreset = 'suave' | 'normal' | 'fuerte'
+export type MicPreset = 'suave' | 'normal' | 'fuerte' | 'asmr'
 export type TransitionChoice = 'cut' | 'fade' | 'stinger'
 
 export interface AudioDevice {

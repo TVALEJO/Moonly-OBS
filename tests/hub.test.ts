@@ -74,6 +74,11 @@ describe('Fases 2–4 contra un OBS falso (obs-websocket v5 real por loopback)',
         return { sceneItemId: inputs.length }
       },
       SetSceneItemTransform: () => ({}),
+      GetSceneItemId: ({ sourceName }) => {
+        if (!inputs.includes(sourceName)) throw new Error('no existe')
+        return { sceneItemId: inputs.indexOf(sourceName) + 1 }
+      },
+      SetSceneItemEnabled: () => ({}),
       GetInputList: () => ({ inputs: inputs.map((inputName) => ({ inputName })) }),
       CreateSceneItem: () => ({ sceneItemId: 99 }),
       GetInputPropertiesListPropertyItems: () => ({ propertyItems: [{ itemName: 'Predeterminado', itemValue: 'default', itemEnabled: true }, { itemName: 'USB Mic', itemValue: 'usb-1', itemEnabled: true }] }),
@@ -157,10 +162,28 @@ describe('Fases 2–4 contra un OBS falso (obs-websocket v5 real por loopback)',
 
   it('crea plantillas de escenas sin tocar las existentes', async () => {
     const r = await core.hub.createTemplates()
-    expect(r.created).toEqual(['Companion - Empezamos', 'Companion - Vuelvo enseguida', 'Companion - Final'])
+    expect(r.created).toEqual(['Companion - Iniciando', 'Companion - Ya volvemos', 'Companion - Fin'])
     const again = await core.hub.createTemplates()
     expect(again.created).toEqual([])
     expect(again.skipped.length).toBe(3)
+  })
+
+  it('imagen de escena: se copia a la app, se coloca a pantalla completa y oculta el título', async () => {
+    const img = join(dir, 'mi-fondo.png')
+    writeFileSync(img, 'png')
+    obs.requests.length = 0
+    await core.hub.setSceneImage('brb', img)
+    const set = obs.requests.find((r) => r.requestType === 'SetInputSettings' || r.requestType === 'CreateInput')!
+    const file = (set.requestData.inputSettings as { file: string }).file
+    expect(file.startsWith(join(dir, 'scene-images'))).toBe(true)
+    expect(existsSync(file)).toBe(true)
+    const tr = obs.requests.find((r) => r.requestType === 'SetSceneItemTransform')
+    expect(tr?.requestData.sceneItemTransform).toMatchObject({ boundsType: 'OBS_BOUNDS_SCALE_OUTER', boundsWidth: 1920 })
+    expect(obs.requests.find((r) => r.requestType === 'SetSceneItemEnabled')?.requestData).toMatchObject({ sceneName: 'Companion - Ya volvemos', sceneItemEnabled: false })
+    expect(core.getState().settings.sceneImages.brb).toBe(file)
+    await expect(core.hub.setSceneImage('brb', join(dir, 'virus.exe'))).rejects.toMatchObject({ code: 'INVALID_INPUT' })
+    await core.hub.setSceneImage('brb', null)
+    expect(core.getState().settings.sceneImages.brb).toBeNull()
   })
 
   it('micro guiado: crea la fuente, lista dispositivos y aplica filtros sin borrar los del usuario', async () => {
