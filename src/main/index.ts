@@ -164,6 +164,10 @@ function registerIpc(c: CompanionCore): void {
     setMetering: (on: unknown) => h.setMetering(on === true).then(() => null),
     measureMic: () => h.measureMic(),
     applyMic: (p: unknown, g: unknown) => h.applyMic(oneOf(p, ['suave', 'normal', 'fuerte'], 'preset'), typeof g === 'number' ? g : 0),
+    remoteMicInfo: () => c.remoteMicInfo(),
+    remoteMicDevice: (id: unknown) => c.remoteMicDevice(str(id, 'micro', 500)).then(() => null),
+    remoteMicApply: (p: unknown, g: unknown) => c.remoteMicApply(oneOf(p, ['suave', 'normal', 'fuerte'], 'preset'), typeof g === 'number' && Number.isFinite(g) ? g : 0),
+    remoteMicMeasure: () => c.remoteMicMeasure(),
     setTransition: (ch: unknown, ms: unknown) => h.setTransition(oneOf(ch, ['cut', 'fade', 'stinger'], 'transición'), typeof ms === 'number' ? ms : 300, null).then(() => null),
     chooseStinger: async (ms: unknown) => {
       const r = await dialog.showOpenDialog(win!, { title: 'Elige el vídeo del stinger', properties: ['openFile'], filters: [{ name: 'Vídeo', extensions: ['webm', 'mov', 'mp4', 'mkv'] }] })

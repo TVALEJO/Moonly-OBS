@@ -87,6 +87,10 @@ const VIDEO_EXT = new Set(['.mp4', '.mov', '.webm', '.mkv'])
 
 export class FeatureHub {
   private state: FeaturesState
+  /** Estado actual (sólo lectura), p. ej. para servir el micro a la Mac. */
+  getState(): FeaturesState {
+    return this.state
+  }
   private readonly queue: UploadQueue
   private readonly accounts: { gdrive: GoogleAccountStore; youtube: GoogleAccountStore }
   private readonly providers: Partial<Record<Exclude<CloudProviderId, 'none'>, CloudProvider>>
@@ -410,13 +414,14 @@ export class FeatureHub {
   }
 
   /** Crea (si falta) la fuente de micro de la app y lista los dispositivos. */
-  async ensureMic(): Promise<AudioDevice[]> {
+  async ensureMic(sceneName?: string): Promise<AudioDevice[]> {
     this.requireObs()
     const obs = this.d.obs
     const inputs = await obs.call<{ inputs: { inputName: string }[] }>('GetInputList')
     if (!inputs.inputs.some((i) => i.inputName === MIC_INPUT)) {
-      const scenes = await obs.call<{ currentProgramSceneName: string }>('GetSceneList')
-      await obs.call('CreateInput', { sceneName: scenes.currentProgramSceneName, inputName: MIC_INPUT, inputKind: micKind(this.d.env.platform), inputSettings: { device_id: 'default' }, sceneItemEnabled: true })
+      const scenes = await obs.call<{ currentProgramSceneName: string; scenes: { sceneName: string }[] }>('GetSceneList')
+      const target = sceneName && scenes.scenes.some((s) => s.sceneName === sceneName) ? sceneName : scenes.currentProgramSceneName
+      await obs.call('CreateInput', { sceneName: target, inputName: MIC_INPUT, inputKind: micKind(this.d.env.platform), inputSettings: { device_id: 'default' }, sceneItemEnabled: true })
     }
     const items = await obs.call<{ propertyItems: { itemName: string; itemValue: string; itemEnabled?: boolean }[] }>('GetInputPropertiesListPropertyItems', { inputName: MIC_INPUT, propertyName: 'device_id' })
     const settings = await obs.call<{ inputSettings: { device_id?: string } }>('GetInputSettings', { inputName: MIC_INPUT })

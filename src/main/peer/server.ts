@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { AppError, serializeError, toAppError, type ErrorCode } from '@shared/errors'
-import type { PeerStatus, Role, TransportRequest } from '@shared/types'
+import type { PeerStatus, RemoteMicInfo, Role, TransportRequest } from '@shared/types'
+import type { MicPreset } from '@shared/features'
 import type { ScopedLogger } from '../logger'
 import { isValidHost } from '../settings'
 import { clientProof, deriveSessionKey, newNonce, ReplayGuard, safeEqualHex, serverProof, verifyRequest, AUTH_HEADER } from './crypto'
@@ -27,6 +28,13 @@ export interface PeerHandlers {
   status(): Promise<PeerStatus>
   applyTransport(req: TransportRequest, fromHost: string): Promise<void>
   openUdpTest(): { testId: string; port: number }
+  /** Micrófono de esta PC (sólo la PC de juego). */
+  mic?: {
+    info(): Promise<RemoteMicInfo>
+    setDevice(id: string): Promise<void>
+    apply(preset: MicPreset, gainDb: number): Promise<string[]>
+    measure(): Promise<number | null>
+  }
 }
 
 const STATUS_BY_CODE: Partial<Record<ErrorCode, number>> = {
@@ -134,6 +142,23 @@ export class PeerServer {
         const tr = validateTransportRequest(JSON.parse(body || '{}'))
         await this.handlers.applyTransport(tr, remote)
         return this.send(res, 200, { ok: true, data: null })
+      }
+      if (url.pathname.startsWith('/mic')) {
+        const mic = this.handlers.mic
+        if (!mic) throw new AppError('INVALID_INPUT', 'sin micro')
+        const b = method === 'POST' ? (JSON.parse(body || '{}') as Record<string, unknown>) : {}
+        if (method === 'GET' && url.pathname === '/mic') return this.send(res, 200, { ok: true, data: await mic.info() })
+        if (method === 'POST' && url.pathname === '/mic/device') {
+          if (typeof b.id !== 'string' || b.id.length > 500) throw new AppError('INVALID_INPUT', 'micro')
+          await mic.setDevice(b.id)
+          return this.send(res, 200, { ok: true, data: null })
+        }
+        if (method === 'POST' && url.pathname === '/mic/apply') {
+          if (b.preset !== 'suave' && b.preset !== 'normal' && b.preset !== 'fuerte') throw new AppError('INVALID_INPUT', 'preset')
+          const g = typeof b.gainDb === 'number' && Number.isFinite(b.gainDb) ? Math.max(-10, Math.min(20, b.gainDb)) : 0
+          return this.send(res, 200, { ok: true, data: await mic.apply(b.preset, g) })
+        }
+        if (method === 'POST' && url.pathname === '/mic/measure') return this.send(res, 200, { ok: true, data: await mic.measure() })
       }
       if (method === 'POST' && url.pathname === '/nettest/udp') return this.send(res, 200, { ok: true, data: this.handlers.openUdpTest() })
       if (method === 'GET' && url.pathname === '/nettest/download') return this.download(res, Number(url.searchParams.get('ms') ?? '3000'))

@@ -46,6 +46,8 @@ export interface AppSettings {
   /** Fase 4 */
   sceneHotkeys: boolean
   micPreset: MicPreset | null
+  /** De qué PC sale el micro: la de juego (llega con el juego por NDI/SRT) o esta Mac. */
+  micSource: 'game' | 'local'
   stingerPath: string | null
 }
 
@@ -151,3 +153,14 @@ export interface PairingState {
 }
 
 export type IpcResult<T> = { ok: true; data: T } | { ok: false; error: SerializedError }
+
+/** Micrófono de la PC de juego visto desde la Mac (por la conexión emparejada). */
+export interface RemoteMicInfo {
+  devices: { id: string; name: string }[]
+  deviceId: string | null
+  level: { peakDb: number; magDb: number } | null
+  measuring: boolean
+  suggestedGainDb: number | null
+  /** Escena de la PC de juego donde está el micro (la que se envía). */
+  scene: string
+}

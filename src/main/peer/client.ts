@@ -1,5 +1,6 @@
 import { AppError, type ErrorCode, type SerializedError } from '@shared/errors'
-import type { PeerStatus, TransportRequest } from '@shared/types'
+import type { PeerStatus, RemoteMicInfo, TransportRequest } from '@shared/types'
+import type { MicPreset } from '@shared/features'
 import { clientProof, deriveSessionKey, newNonce, safeEqualHex, serverProof, signRequest, AUTH_HEADER } from './crypto'
 import type { PeerIdentity } from './server'
 
@@ -81,6 +82,22 @@ export class PeerClient {
 
   applyTransport(req: TransportRequest): Promise<null> {
     return this.request('POST', '/transport', req, true, 30000)
+  }
+
+  micInfo(): Promise<RemoteMicInfo> {
+    return this.request('GET', '/mic', undefined, true, 15000)
+  }
+
+  micDevice(id: string): Promise<null> {
+    return this.request('POST', '/mic/device', { id })
+  }
+
+  micApply(preset: MicPreset, gainDb: number): Promise<string[]> {
+    return this.request('POST', '/mic/apply', { preset, gainDb }, true, 20000)
+  }
+
+  micMeasure(): Promise<number | null> {
+    return this.request('POST', '/mic/measure', {}, true, 20000)
   }
 
   openUdpTest(): Promise<{ testId: string; port: number }> {

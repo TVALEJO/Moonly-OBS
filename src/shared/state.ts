@@ -1,4 +1,5 @@
 import type { SourceOverview } from './editor/overview'
+import type { RemoteMicInfo } from './types'
 import type { SerializedError } from './errors'
 import type { FeaturesState } from '../main/hub'
 import type { EditorState, TranscribeOptions } from '../main/editor/service'
@@ -97,6 +98,10 @@ export interface CompanionApi {
   setMetering(on: boolean): Promise<IpcRes<null>>
   measureMic(): Promise<IpcRes<number | null>>
   applyMic(preset: MicPreset, gainDb: number): Promise<IpcRes<string[]>>
+  remoteMicInfo(): Promise<IpcRes<RemoteMicInfo>>
+  remoteMicDevice(id: string): Promise<IpcRes<null>>
+  remoteMicApply(preset: MicPreset, gainDb: number): Promise<IpcRes<string[]>>
+  remoteMicMeasure(): Promise<IpcRes<number | null>>
   setTransition(choice: TransitionChoice, durationMs: number): Promise<IpcRes<null>>
   chooseStinger(durationMs: number): Promise<IpcRes<null>>
   backupNow(): Promise<IpcRes<null>>

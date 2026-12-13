@@ -38,6 +38,7 @@ export function defaultSettings(): AppSettings {
     cloud: { provider: 'none', autoUpload: false, gdriveFolderName: 'Clips OBS', rcloneRemote: '', googleClientId: '' },
     sceneHotkeys: true,
     micPreset: null,
+    micSource: 'game',
     stingerPath: null
   }
 }
@@ -88,6 +89,7 @@ export function sanitizeSettings(raw: unknown, base = defaultSettings()): AppSet
     }
   }
   if (typeof r.sceneHotkeys === 'boolean') s.sceneHotkeys = r.sceneHotkeys
+  if (r.micSource === 'game' || r.micSource === 'local') s.micSource = r.micSource
   if (r.micPreset === null || r.micPreset === 'suave' || r.micPreset === 'normal' || r.micPreset === 'fuerte') s.micPreset = r.micPreset ?? s.micPreset
   if (r.stingerPath === null || (typeof r.stingerPath === 'string' && r.stingerPath.length < 1024)) s.stingerPath = r.stingerPath ?? s.stingerPath
   return s

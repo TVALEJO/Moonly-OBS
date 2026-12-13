@@ -156,6 +156,35 @@ describe('E2E: PC de juego ↔ PC de emisión (OBS falsos, red real por loopback
     expect(mac.getState().peer.status?.name).toBe('PC-JUEGO')
   }, 30_000)
 
+  it('el micro de la PC de juego se elige y configura desde la Mac, en la escena que se envía', async () => {
+    const created: unknown[] = []
+    let device = 'default'
+    const filters: string[] = []
+    Object.assign(obsGame.handlers, {
+      GetInputList: () => ({ inputs: created.length ? [{ inputName: 'Companion - Micrófono' }] : [] }),
+      GetSceneList: () => ({ currentProgramSceneName: 'Escena', scenes: [{ sceneName: 'Escena' }, { sceneName: 'Companion - Envío' }] }),
+      CreateInput: (d: unknown) => (created.push(d), { sceneItemId: 3 }),
+      GetInputPropertiesListPropertyItems: () => ({ propertyItems: [{ itemName: 'Predeterminado', itemValue: 'default' }, { itemName: 'Blue Yeti (USB)', itemValue: 'yeti-id' }] }),
+      GetInputSettings: () => ({ inputSettings: { device_id: device } }),
+      SetInputSettings: ({ inputSettings }: { inputSettings: { device_id: string } }) => ((device = inputSettings.device_id), {}),
+      GetSceneItemList: () => ({ sceneItems: [{ sourceName: 'Companion - Micrófono' }] }),
+      GetSourceFilterKindList: () => ({ sourceFilterKinds: ['noise_suppress_filter_v2', 'noise_gate_filter', 'compressor_filter', 'limiter_filter', 'gain_filter'] }),
+      GetSourceFilterList: () => ({ filters: filters.map((filterName) => ({ filterName })) }),
+      CreateSourceFilter: ({ filterName }: { filterName: string }) => (filters.push(filterName), {}),
+      SetSourceFilterSettings: () => ({}),
+      SetSourceFilterIndex: () => ({})
+    })
+    const info = await mac.remoteMicInfo()
+    expect(info.devices.map((d) => d.name)).toContain('Blue Yeti (USB)')
+    // Se crea en la escena de envío (no en la escena actual), para que viaje con el juego.
+    expect(created[0]).toMatchObject({ sceneName: 'Companion - Envío', inputName: 'Companion - Micrófono' })
+    await mac.remoteMicDevice('yeti-id')
+    expect(device).toBe('yeti-id')
+    await mac.remoteMicApply('normal', 3)
+    expect(filters.length).toBeGreaterThan(2)
+    expect(filters.every((f) => f.startsWith('Companion - '))).toBe(true)
+  }, 30_000)
+
   it('si la PC de juego no tiene DistroAV, error claro', async () => {
     obsGame.handlers.GetSourceFilterKindList = () => ({ sourceFilterKinds: [] })
     mac.updateSettings({ transport: 'ndi' })

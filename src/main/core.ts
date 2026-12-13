@@ -3,7 +3,8 @@ import { EventEmitter } from 'node:events'
 import { join } from 'node:path'
 import { AppError, serializeError, toAppError } from '@shared/errors'
 import type { AppState } from '@shared/state'
-import type { AppSettings, NetTestResult, PeerStatus, Role, TransportRequest } from '@shared/types'
+import type { AppSettings, NetTestResult, PeerStatus, RemoteMicInfo, Role, TransportRequest } from '@shared/types'
+import type { MicPreset } from '@shared/features'
 import { analyzeNetTest } from './nettest/analyze'
 import { runUdpProbe, UdpEchoServer } from './nettest/udp'
 import type { RotatingLogger, ScopedLogger } from './logger'
@@ -28,6 +29,7 @@ import { SecretStore, type CryptoBackend } from './secrets'
 import { DEFAULT_PORTS, SettingsStore } from './settings'
 import { detectGpuNames, detectLinkType } from './system'
 import { FeatureHub } from './hub'
+import { MIC_INPUT } from './features/scenes'
 import { EditorService } from './editor/service'
 import { UpdateService, type InstallInfo } from './update/updater'
 import type { FetchFn } from './cloud/oauth'
@@ -232,6 +234,13 @@ export class CompanionCore extends EventEmitter {
           sessionKey: () => this.secrets.get('peer.pairingKey'),
           status: () => this.localPeerStatus(),
           applyTransport: (req, fromHost) => this.applyGameTransport(req, fromHost),
+          // Micro en la PC de juego: va en la escena que se envía, así llega a la Mac junto con el juego.
+          mic: {
+            info: () => this.gameMicInfo(),
+            setDevice: (id) => this.hub.setMicDevice(id),
+            apply: (preset, gainDb) => this.hub.applyMic(preset, gainDb),
+            measure: () => this.hub.measureMic()
+          },
           openUdpTest: () => {
             const key = this.secrets.get('peer.pairingKey')
             if (!key || !this.udpServer) throw new AppError('PEER_NOT_PAIRED')
@@ -434,6 +443,35 @@ export class CompanionCore extends EventEmitter {
     }
     this.activeTransport = req
     this.notify('success', req.transport === 'ndi' ? 'Enviando por NDI.' : 'Enviando por SRT a la PC de emisión.')
+  }
+
+  /** PC de juego: crea el micro (si falta) en la escena de envío y devuelve su estado. */
+  private async gameMicInfo(): Promise<RemoteMicInfo> {
+    if (!this.obs.connected) throw new AppError('OBS_NOT_RUNNING')
+    const h = this.hub.getState().mic
+    if (!h.ready) await this.hub.ensureMic(NAMES.sendScene)
+    // Si el micro ya existía en otra escena, también lo ponemos en la de envío.
+    const items = await this.obs.call<{ sceneItems: { sourceName: string }[] }>('GetSceneItemList', { sceneName: NAMES.sendScene }).catch(() => null)
+    if (items && !items.sceneItems.some((i) => i.sourceName === MIC_INPUT)) await this.obs.call('CreateSceneItem', { sceneName: NAMES.sendScene, sourceName: MIC_INPUT }).catch(() => undefined)
+    if (!this.hub.getState().mic.metering) await this.hub.setMetering(true)
+    const m = this.hub.getState().mic
+    return { devices: m.devices, deviceId: m.deviceId, level: m.level ? { peakDb: m.level.peakDb, magDb: m.level.magDb } : null, measuring: m.measuring, suggestedGainDb: m.suggestedGainDb, scene: NAMES.sendScene }
+  }
+
+  /** Mac: micro de la PC de juego (por la conexión emparejada). */
+  remoteMicInfo(): Promise<RemoteMicInfo> {
+    return this.peerClient().micInfo()
+  }
+  async remoteMicDevice(id: string): Promise<void> {
+    await this.peerClient().micDevice(id)
+  }
+  async remoteMicApply(preset: MicPreset, gainDb: number): Promise<string[]> {
+    const missing = await this.peerClient().micApply(preset, gainDb)
+    this.notify('success', 'Micrófono de la PC de juego configurado.')
+    return missing
+  }
+  remoteMicMeasure(): Promise<number | null> {
+    return this.peerClient().micMeasure()
   }
 
   /** Mac: configura la PC de juego y la fuente receptora en OBS local. */

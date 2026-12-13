@@ -51,6 +51,9 @@ export async function startFakeObs(password: string, handlers: Record<string, (d
         const expected = b64sha(b64sha(password + salt) + challenge)
         if (msg.d.authentication !== expected) return ws.close(4009, 'Authentication failed.')
         ws.send(JSON.stringify({ op: 2, d: { negotiatedRpcVersion: 1 } }))
+      } else if (msg.op === 3) {
+        // Reidentify (cambio de suscripciones, p. ej. medidores de volumen): OBS responde con Identified.
+        ws.send(JSON.stringify({ op: 2, d: { negotiatedRpcVersion: 1 } }))
       } else if (msg.op === 6) {
         const { requestType, requestId, requestData } = msg.d
         fake.requests.push({ requestType, requestData })
