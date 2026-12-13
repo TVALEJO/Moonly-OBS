@@ -86,6 +86,7 @@ const api: CompanionApi = {
   updateOpenRelease: () => call('updateOpenRelease'),
   editorAutoEditRules: () => call('editorAutoEditRules'),
   editorAutoEditLoudness: (id) => call('editorAutoEditLoudness', id),
+  editorSourceOverview: (id) => call('editorSourceOverview', id),
   editorOpenAutoEditRules: () => call('editorOpenAutoEditRules'),
   editorResetAutoEditRules: () => call('editorResetAutoEditRules'),
   editorVisionInstall: () => call('editorVisionInstall'),

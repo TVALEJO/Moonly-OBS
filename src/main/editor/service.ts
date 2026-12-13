@@ -24,6 +24,7 @@ import { constants as osConstants, setPriority } from 'node:os'
 import { CAPTION_FONTS, CAPTION_FONT_IDS, type CaptionFontId } from '../../shared/editor/captions'
 import { timelineDuration } from '../../shared/editor/model'
 import { unverifiedItems, withoutItems, type RightsItem } from '../../shared/editor/rights'
+import type { SourceOverview } from '../../shared/editor/overview'
 import { DEFAULT_AUTOEDIT_RULES, RulesError, validateAutoEditRules, type AutoEditRules, type Loudness } from '../../shared/editor/autoedit'
 import { WHISPER_MODELS, WhisperManager, type TranscribeResult, type WhisperModel, type WhisperState } from './whisper'
 
@@ -155,6 +156,8 @@ const fpsOf = (s: string | undefined): number => {
   const [n, d] = String(s ?? '0/1').split('/').map(Number)
   return n && d ? n / d : 0
 }
+
+export type { SourceOverview } from '../../shared/editor/overview'
 
 export function parseProbe(json: string): { width: number; height: number; fps: number; durationMs: number; hasAudio: boolean; hasVideo: boolean } {
   const j = JSON.parse(json) as { streams?: any[]; format?: { duration?: string } }
@@ -617,6 +620,48 @@ export class EditorService extends EventEmitter {
     } finally {
       rmSync(work, { recursive: true, force: true })
     }
+  }
+
+  /**
+   * Miniaturas (una tira JPG) y volumen del vídeo original para la línea de tiempo. Se calculan una vez
+   * desde el proxy de la vista previa y se guardan en la carpeta del proyecto. Tiempos en ms del ORIGINAL,
+   * así la interfaz las coloca según el recorte y la velocidad de cada segmento.
+   */
+  async sourceOverview(id: string): Promise<SourceOverview> {
+    await this.ensureLocated()
+    const p = this.readProject(id)
+    const dir = this.dir(id)
+    const proxy = join(dir, 'proxy.mp4')
+    if (!existsSync(proxy) || !this.ffmpeg) throw new AppError('EDITOR_RENDER_FAILED', 'sin proxy', 'La vista previa todavía no está lista.')
+    const cache = join(dir, 'overview.json')
+    const strip = join(dir, 'overview.jpg')
+    if (existsSync(cache) && existsSync(strip)) {
+      const c = JSON.parse(readFileSync(cache, 'utf8')) as Omit<SourceOverview, 'image'>
+      return { ...c, image: `data:image/jpeg;base64,${readFileSync(strip).toString('base64')}` }
+    }
+    const dur = Math.max(1, p.source.durationMs)
+    const stepMs = Math.max(500, Math.ceil(dur / 120 / 100) * 100)
+    const frames = Math.max(1, Math.ceil(dur / stepMs))
+    const frameH = 54
+    const frameW = Math.max(16, Math.round((frameH * (p.source.width || 16)) / (p.source.height || 9) / 2) * 2)
+    // fps=1/paso toma un fotograma cada paso; tile los junta en una sola imagen (ffmpeg -h filter=tile).
+    await run(this.ffmpeg, ['-hide_banner', '-nostdin', '-y', '-i', proxy, '-an', '-vf', `fps=${1000 / stepMs},scale=${frameW}:${frameH},tile=${frames}x1`, '-frames:v', '1', '-q:v', '6', strip], 120_000)
+    let wave: Loudness = { windowMs: 100, db: [] }
+    if (p.source.hasAudio) {
+      const wav = join(dir, 'overview.wav')
+      try {
+        await run(this.ffmpeg, ['-hide_banner', '-nostdin', '-y', '-i', proxy, '-vn', '-ac', '1', '-ar', '8000', '-c:a', 'pcm_s16le', wav], 120_000)
+        const meter = new LoudnessMeter(800)
+        meter.push(wavData(readFileSync(wav)))
+        meter.flush()
+        wave = { windowMs: 100, db: meter.db.map((v) => Math.round(v)) }
+      } finally {
+        rmSync(wav, { force: true })
+      }
+    }
+    const meta = { stepMs, frames, frameW, frameH, wave }
+    writeFileSync(cache, JSON.stringify(meta))
+    return { ...meta, image: `data:image/jpeg;base64,${readFileSync(strip).toString('base64')}` }
   }
 
   cancelTranscribe(): void {

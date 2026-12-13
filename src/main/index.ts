@@ -261,6 +261,7 @@ function registerIpc(c: CompanionCore): void {
     editorRenderWithout: (id: unknown) => c.editor.renderWithoutUnverified(str(id, 'proyecto', 16)).then(() => null),
     editorAutoEditRules: async () => c.editor.autoEditRules(),
     editorAutoEditLoudness: (id: unknown) => c.editor.timelineLoudness(str(id, 'proyecto', 16)),
+    editorSourceOverview: (id: unknown) => c.editor.sourceOverview(str(id, 'proyecto', 16)),
     editorOpenAutoEditRules: async () => {
       const f = c.editor.autoEditRulesFile()
       const err = await shell.openPath(f)

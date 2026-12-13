@@ -1,3 +1,4 @@
+import type { SourceOverview } from './editor/overview'
 import type { SerializedError } from './errors'
 import type { FeaturesState } from '../main/hub'
 import type { EditorState, TranscribeOptions } from '../main/editor/service'
@@ -139,6 +140,7 @@ export interface CompanionApi {
   updateOpenRelease(): Promise<IpcRes<null>>
   editorAutoEditRules(): Promise<IpcRes<{ rules: AutoEditRules; warning: string | null }>>
   editorAutoEditLoudness(id: string): Promise<IpcRes<Loudness>>
+  editorSourceOverview(id: string): Promise<IpcRes<SourceOverview>>
   editorOpenAutoEditRules(): Promise<IpcRes<void>>
   editorResetAutoEditRules(): Promise<IpcRes<void>>
   editorVisionInstall(): Promise<IpcRes<null>>

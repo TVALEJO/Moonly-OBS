@@ -1937,3 +1937,132 @@ code {
   overflow-y: auto;
   margin: 0;
 }
+
+/* ---- Editor: espacio de trabajo fijo (vídeo, paneles y línea de tiempo siempre a la vista) */
+body.ed-open .content {
+  padding: 14px 18px 12px;
+  overflow: hidden;
+}
+body.ed-open .content > .page-head {
+  display: none;
+}
+.ed-ws {
+  height: calc(100vh - 26px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ed-ws > * {
+  flex: none;
+}
+.ed-ws > .ed-main {
+  flex: 1 1 0;
+}
+.ed-ws > .ed-keys {
+  display: none;
+}
+.ed-ws .ed-main {
+  min-height: 0;
+  height: 100%;
+  grid-template-columns: minmax(250px, 320px) minmax(0, 1fr) minmax(280px, 360px);
+  align-items: stretch;
+}
+.ed-ws .ed-col {
+  min-height: 0;
+  overflow-y: auto;
+  max-height: none;
+}
+.ed-ws .ed-center {
+  position: relative;
+  top: 0;
+  width: auto;
+  height: 100%;
+  min-height: 0;
+}
+.ed-ws .ed-center > .ed-preview {
+  height: 100%;
+  width: auto;
+  max-width: 100%;
+}
+.ed-tl-wrap {
+  max-height: 30vh;
+  overflow-y: auto;
+}
+.ed-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 3px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  position: sticky;
+  top: -14px;
+  z-index: 2;
+}
+.ed-tab {
+  flex: 1 1 auto;
+  padding: 6px 9px;
+  font-size: 12px;
+  border-radius: 7px;
+  color: var(--text-2);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ed-tab:hover {
+  color: var(--text);
+}
+.ed-tab-on {
+  background: var(--accent);
+  color: #fff;
+}
+.ed-tl-label-video,
+.ed-track-video {
+  height: 64px;
+}
+.ed-strip {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.ed-strip-frame {
+  position: absolute;
+  top: 0;
+  bottom: 14px;
+  background-repeat: no-repeat;
+  opacity: 0.85;
+  border-right: 1px solid rgba(0, 0, 0, 0.35);
+}
+.ed-strip-wave {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  fill: rgba(255, 255, 255, 0.75);
+  background: rgba(20, 10, 50, 0.55);
+}
+.ed-item-video .ed-item-label {
+  align-self: flex-start;
+  margin-top: 4px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+  position: relative;
+}
+.ed-item-video .ed-trim {
+  position: relative;
+  z-index: 1;
+}
+.ed-top {
+  display: flex;
+  gap: 10px;
+  align-items: stretch;
+  flex-wrap: wrap;
+}
+.ed-top > .ed-bar {
+  flex: 1 1 480px;
+}
+.ed-top > .ed-auto {
+  flex: 0 1 auto;
+  justify-content: center;
+}

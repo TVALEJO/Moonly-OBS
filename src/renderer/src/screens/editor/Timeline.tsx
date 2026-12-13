@@ -5,6 +5,8 @@ import { snap, snapSpan } from '@shared/editor/history'
 import { TRACK_KINDS, TRACK_LABELS, timelineDuration, type EditorProject, type TrackKind } from '@shared/editor/model'
 import { moveItem, trimItem } from '@shared/editor/templates'
 import { startDrag } from './Canvas'
+import { itemFrames, itemWave, type SourceOverview } from '@shared/editor/overview'
+import type { VideoItem } from '@shared/editor/model'
 
 export type TimelineSel = { track: TrackKind; id: string } | null
 
@@ -26,6 +28,7 @@ export function Timeline(props: {
   onSelect: (s: TimelineSel) => void
   onSeek: (ms: number) => void
   onChange: (p: EditorProject, key: string) => void
+  overview?: SourceOverview | null
 }) {
   const { project: p, pxPerSec } = props
   const total = timelineDuration(p)
@@ -96,7 +99,7 @@ export function Timeline(props: {
       <div className="ed-tl-labels" style={{ width: LABEL_W }}>
         <div className="ed-tl-ruler-spacer">{fmtTime(props.timeMs)}</div>
         {TRACK_KINDS.map((k) => (
-          <div key={k} className="ed-tl-label">
+          <div key={k} className={`ed-tl-label ed-tl-label-${k}`}>
             {TRACK_LABELS[k]}
           </div>
         ))}
@@ -123,6 +126,7 @@ export function Timeline(props: {
                     onPointerDown={(e) => dragItem(e, k, it.id, 'move')}
                     title={itemLabel(k, it)}
                   >
+                    {k === 'video' && props.overview && <VideoStrip item={it as VideoItem} ov={props.overview} width={Math.max(6, msToPx(it.durationMs))} />}
                     <span className="ed-trim ed-trim-l" onPointerDown={(e) => dragItem(e, k, it.id, 'start')} />
                     <span className="ed-item-label">{itemLabel(k, it)}</span>
                     <span className="ed-trim ed-trim-r" onPointerDown={(e) => dragItem(e, k, it.id, 'end')} />
@@ -135,5 +139,29 @@ export function Timeline(props: {
         </div>
       </div>
     </div>
+  )
+}
+
+/** Miniaturas del original y forma de onda dentro de un segmento de vídeo (según recorte y velocidad). */
+function VideoStrip({ item, ov, width }: { item: VideoItem; ov: SourceOverview; width: number }) {
+  const frames = itemFrames(item, ov, width)
+  const bars = itemWave(item, ov.wave, width)
+  return (
+    <span className="ed-strip" aria-hidden>
+      {frames.map((f) => (
+        <span
+          key={f.x}
+          className="ed-strip-frame"
+          style={{ left: f.x, width: ov.frameW, backgroundImage: `url(${ov.image})`, backgroundSize: `${ov.frames * ov.frameW}px 100%`, backgroundPosition: `${-f.index * ov.frameW}px 0` }}
+        />
+      ))}
+      {bars.length > 0 && (
+        <svg className="ed-strip-wave" width={width} height={14} viewBox={`0 0 ${width} 14`} preserveAspectRatio="none">
+          {bars.map((h, i) => (
+            <rect key={i} x={i * 3} y={14 - Math.max(1, h * 14)} width={2} height={Math.max(1, h * 14)} />
+          ))}
+        </svg>
+      )}
+    </span>
   )
 }

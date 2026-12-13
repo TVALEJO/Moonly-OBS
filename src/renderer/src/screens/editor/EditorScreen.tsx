@@ -18,6 +18,7 @@ import { useRightsCheck } from './RightsDialog'
 import { ASSET_DND, LibraryPanel, useLibraryInsert } from './LibraryPanel'
 import { ANIM_LABELS, STICKER_ANIMS, type StickerAnim, type StickerItem } from '@shared/editor/stickers'
 import { fmtTime, Timeline, type TimelineSel } from './Timeline'
+import type { SourceOverview } from '@shared/editor/overview'
 
 export function EditorScreen({ state, openClip, onOpened }: { state: AppState; openClip: string | null; onOpened: () => void }) {
   const [project, setProject] = useState<EditorProject | null>(null)
@@ -148,6 +149,10 @@ function Workspace({ state, initial, onClose }: { state: AppState; initial: Edit
   const [saveState, setSaveState] = useState<Save>('saved')
   const [saveError, setSaveError] = useState<SerializedError | null>(null)
   const [tplName, setTplName] = useState('')
+  const [leftTab, setLeftTab] = useState<LeftTab>('lib')
+  const [rightTab, setRightTab] = useState<RightTab>('tpl')
+  const [overview, setOverview] = useState<SourceOverview | null>(null)
+  const tlWrap = useRef<HTMLDivElement>(null)
   const audios = useRef(new Map<string, HTMLAudioElement>())
   const timeRef = useRef(0)
   const projRef = useRef(p)
@@ -353,6 +358,38 @@ function Workspace({ state, initial, onClose }: { state: AppState; initial: Edit
 
   const proxy = state.editor.proxies[p.id]
   const job = state.editor.jobs[p.id]
+
+  // Espacio de trabajo a pantalla completa mientras hay un proyecto abierto.
+  useEffect(() => {
+    document.body.classList.add('ed-open')
+    return () => document.body.classList.remove('ed-open')
+  }, [])
+  // Miniaturas y forma de onda de la pista de vídeo (cuando el proxy está listo).
+  useEffect(() => {
+    if (proxy !== 'ready') return
+    let alive = true
+    void window.companion.editorSourceOverview(p.id).then((r) => alive && r.ok && setOverview(r.data))
+    return () => void (alive = false)
+  }, [proxy, p.id])
+  // El panel derecho sigue a lo que seleccionas.
+  useEffect(() => {
+    if (layerSel || tlSel?.track === 'elements' || tlSel?.track === 'sfx' || tlSel?.track === 'music' || tlSel?.track === 'stickers' || tlSel?.track === 'video') setRightTab('sel')
+    else if (tlSel?.track === 'effects') setRightTab('fx')
+    else if (tlSel?.track === 'subtitles') setRightTab('subs')
+  }, [tlSel?.id, layerSel])
+  useEffect(() => {
+    if (job?.status === 'running') setRightTab('export')
+  }, [job?.status])
+  // Zoom "Ajustar": toda la edición cabe en el ancho de la línea de tiempo.
+  const fitZoom = useCallback(() => {
+    const w = (tlWrap.current?.clientWidth ?? 900) - 132 - 40
+    setPxPerSec(clamp(Math.floor(w / Math.max(1, timelineDuration(projRef.current) / 1000)), 15, 300))
+  }, [])
+  useEffect(() => {
+    fitZoom()
+    window.addEventListener('resize', fitZoom)
+    return () => window.removeEventListener('resize', fitZoom)
+  }, [])
   const render = useAction(window.companion.editorRender)
   const renderWithout = useAction(window.companion.editorRenderWithout)
   const rights = useRightsCheck(state.editor.library.settings.warnMode)
@@ -363,6 +400,7 @@ function Workspace({ state, initial, onClose }: { state: AppState; initial: Edit
     if (choice === 'all') await render.run(p.id)
     else if (choice === 'without') await renderWithout.run(p.id)
   }
+  const selVideo = tlSel?.track === 'video' ? p.tracks.video.find((t) => t.id === tlSel.id) : undefined
   const selText = tlSel?.track === 'elements' ? p.tracks.elements.find((t) => t.id === tlSel.id) : undefined
   const selAudio = tlSel && (tlSel.track === 'sfx' || tlSel.track === 'music') ? p.tracks[tlSel.track].find((a) => a.id === tlSel.id) : undefined
   const selSticker = tlSel?.track === 'stickers' ? p.tracks.stickers.find((x) => x.id === tlSel.id) : undefined
@@ -386,7 +424,8 @@ function Workspace({ state, initial, onClose }: { state: AppState; initial: Edit
   const allowDrop = (e: React.DragEvent) => e.dataTransfer.types.includes(ASSET_DND) && e.preventDefault()
 
   return (
-    <div className="ed">
+    <div className="ed ed-ws">
+      <div className="ed-top">
       <div className="ed-bar">
         <Button variant="ghost" size="sm" onClick={onClose}>
           Proyectos
@@ -404,7 +443,6 @@ function Workspace({ state, initial, onClose }: { state: AppState; initial: Edit
           Exportar MP4
         </Button>
       </div>
-      <ErrorNote error={saveError} onClose={() => setSaveError(null)} />
       <AutoEditBar
         state={state}
         latest={() => projRef.current}
@@ -419,9 +457,13 @@ function Workspace({ state, initial, onClose }: { state: AppState; initial: Edit
           return r.ok
         }}
       />
+      </div>
 
       <div className="ed-main">
-        <div className="ed-col">
+        <div className="ed-col ed-left">
+          <EdTabs value={leftTab} onChange={setLeftTab} options={[{ value: 'lib', label: 'Memes y sonidos' }, { value: 'frame', label: 'Encuadre' }]} />
+          {leftTab === 'frame' && (
+          <>
           <div className="ed-panel-title">Vídeo original</div>
           <SourceView project={p} video={video} magnet={magnet} lockAspect={lockAspect} onChange={change} />
           <div className="row">
@@ -441,7 +483,9 @@ function Workspace({ state, initial, onClose }: { state: AppState; initial: Edit
             <Toggle checked={lockAspect} onChange={setLockAspect} label="Mantener proporción" />
             <Toggle checked={safeZones} onChange={setSafeZones} label="Zonas seguras" />
           </div>
-          <LibraryPanel state={state} latest={() => projRef.current} timeMs={() => timeRef.current} change={change} lib={lib} />
+          </>
+          )}
+          {leftTab === 'lib' && <LibraryPanel state={state} latest={() => projRef.current} timeMs={() => timeRef.current} change={change} lib={lib} />}
           {lib.dialog}
         </div>
 
@@ -486,6 +530,23 @@ function Workspace({ state, initial, onClose }: { state: AppState; initial: Edit
         </div>
 
         <div className="ed-col ed-inspector">
+          <EdTabs
+            value={rightTab}
+            onChange={setRightTab}
+            options={[
+              { value: 'sel', label: 'Selección' },
+              { value: 'tpl', label: 'Plantilla' },
+              { value: 'subs', label: 'Subtítulos' },
+              { value: 'fx', label: 'Efectos' },
+              { value: 'audio', label: 'Audio' },
+              { value: 'export', label: 'Exportar' }
+            ]}
+          />
+          {rightTab === 'sel' && !layerSel && !selText && !selAudio && !selSticker && !selVideo && (
+            <p className="muted small">Selecciona algo en el vídeo o en la línea de tiempo para editarlo aquí: un texto, un meme, un sonido, una capa o un trozo del clip.</p>
+          )}
+          {rightTab === 'tpl' && (
+          <>
           <div className="ed-panel-title">Plantillas</div>
           <div className="ed-templates">
             {templates.map((t) => (
@@ -541,7 +602,9 @@ function Workspace({ state, initial, onClose }: { state: AppState; initial: Edit
               <input type="color" value={p.background.color} onChange={(e) => change({ ...p, background: { ...p.background, color: e.target.value } }, 'bgcolor')} />
             </label>
           )}
-          {layerSel && (
+          </>
+          )}
+          {rightTab === 'sel' && layerSel && (
             <>
               <div className="ed-panel-title">Capa</div>
               {p.layers
@@ -569,18 +632,18 @@ function Workspace({ state, initial, onClose }: { state: AppState; initial: Edit
                 ))}
             </>
           )}
-          {!p.layers.some((l) => l.source === 'gameplay') && (
+          {rightTab === 'tpl' && !p.layers.some((l) => l.source === 'gameplay') && (
             <Button variant="ghost" size="sm" icon="plus" onClick={() => change({ ...p, layers: [...p.layers, { id: newId('L'), source: 'gameplay', rect: { x: 0, y: 0.3, w: 1, h: 0.32 }, shape: 'rect', visible: true }] })}>
               Añadir capa de juego
             </Button>
           )}
-          {p.regions.camera && !p.layers.some((l) => l.source === 'camera') && (
+          {rightTab === 'tpl' && p.regions.camera && !p.layers.some((l) => l.source === 'camera') && (
             <Button variant="ghost" size="sm" icon="plus" onClick={() => change({ ...p, layers: [...p.layers, { id: newId('L'), source: 'camera', rect: { x: 0.05, y: 0.05, w: 0.4, h: 0.13 }, shape: 'rect', visible: true }] })}>
               Añadir capa de cámara
             </Button>
           )}
 
-          {selText && (
+          {rightTab === 'sel' && selText && (
             <>
               <div className="ed-panel-title">Texto</div>
               <div className="ed-fields">
@@ -600,7 +663,7 @@ function Workspace({ state, initial, onClose }: { state: AppState; initial: Edit
               </div>
             </>
           )}
-          {selAudio && tlSel && (
+          {rightTab === 'sel' && selAudio && tlSel && (
             <>
               <div className="ed-panel-title">{tlSel.track === 'music' ? 'Música' : 'Efecto de sonido'}</div>
               <label className="ed-field">
@@ -624,7 +687,7 @@ function Workspace({ state, initial, onClose }: { state: AppState; initial: Edit
               {selAudio.lib && <p className="muted small">{selAudio.lib.name}{selAudio.lib.attribution ? ` · ${selAudio.lib.attribution}` : ''}</p>}
             </>
           )}
-          {selSticker && (
+          {rightTab === 'sel' && selSticker && (
             <>
               <div className="ed-panel-title">Meme o sticker</div>
               <div className="ed-fields">
@@ -681,7 +744,9 @@ function Workspace({ state, initial, onClose }: { state: AppState; initial: Edit
               </div>
             </>
           )}
-          <EffectsPanel state={state} project={p} latest={() => projRef.current} selectedEffect={tlSel?.track === 'effects' ? tlSel.id : null} change={change} />
+          {rightTab === 'sel' && selVideo && <VideoInspector item={selVideo} />}
+          {rightTab === 'fx' && <EffectsPanel state={state} project={p} latest={() => projRef.current} selectedEffect={tlSel?.track === 'effects' ? tlSel.id : null} change={change} />}
+          {rightTab === 'subs' && (
           <CaptionsPanel
             state={state}
             project={p}
@@ -696,6 +761,9 @@ function Workspace({ state, initial, onClose }: { state: AppState; initial: Edit
               return r.ok
             }}
           />
+          )}
+          {rightTab === 'audio' && (
+          <>
           <div className="ed-panel-title">Audio del clip</div>
           <label className="ed-field">
             <span>Volumen {Math.round(p.sourceVolume * 100)}%</span>
@@ -705,7 +773,10 @@ function Workspace({ state, initial, onClose }: { state: AppState; initial: Edit
             <span>Bajar el juego con los efectos de sonido {Math.round((p.sfxDucking ?? 0) * 100)}%</span>
             <input type="range" className="range" min={0} max={1} step={0.05} value={p.sfxDucking ?? 0} onChange={(e) => change({ ...p, sfxDucking: Number(e.target.value) }, 'sfxduck')} />
           </label>
-
+          </>
+          )}
+          {rightTab === 'export' && (
+          <>
           <div className="ed-panel-title">Exportación</div>
           {job ? (
             <div className="ed-fields">
@@ -736,6 +807,8 @@ function Workspace({ state, initial, onClose }: { state: AppState; initial: Edit
             </div>
           ) : (
             <p className="muted small">MP4 1080×1920 en "Clips OBS/Editados", válido para TikTok, Shorts y Reels. Se usa el vídeo original, no la vista previa. Para exportar varios a la vez, usa "Exportar varios" en la lista de proyectos.</p>
+          )}
+          </>
           )}
           <ErrorNote error={render.error} onClose={render.clearError} />
           <ErrorNote error={renderWithout.error} onClose={renderWithout.clearError} />
@@ -774,19 +847,51 @@ function Workspace({ state, initial, onClose }: { state: AppState; initial: Edit
         <button className={`icon-btn ${magnet ? 'icon-btn-on' : ''}`} title="Imán" aria-pressed={magnet} onClick={() => setMagnet((v) => !v)}>
           <Glyph name="magnet" size={16} />
         </button>
+        <Button variant="ghost" size="sm" onClick={fitZoom}>
+          Ajustar
+        </Button>
         <label className="ed-zoom">
           <span className="muted small">Zoom</span>
           <input type="range" className="range" min={15} max={300} step={5} value={pxPerSec} onChange={(e) => setPxPerSec(Number(e.target.value))} />
         </label>
       </div>
       <ErrorNote error={importAudio.error} onClose={importAudio.clearError} />
-      <div onDragOver={allowDrop} onDrop={(e) => dropAsset(e, 'timeline')}>
-      <Timeline project={p} timeMs={timeMs} pxPerSec={pxPerSec} magnet={magnet} selected={tlSel} onSelect={(s) => (setTlSel(s), setLayerSel(null))} onSeek={seek} onChange={change} />
+      <div className="ed-tl-wrap" ref={tlWrap} onDragOver={allowDrop} onDrop={(e) => dropAsset(e, 'timeline')}>
+        <Timeline project={p} timeMs={timeMs} pxPerSec={pxPerSec} magnet={magnet} selected={tlSel} overview={overview} onSelect={(s) => (setTlSel(s), setLayerSel(null))} onSeek={seek} onChange={change} />
       </div>
       <p className="muted small ed-keys">
         Atajos: Espacio reproducir · S dividir · Supr eliminar · T texto · 1–9 favoritos · ←/→ mover 0,1 s (Mayús 1 s) · Cmd/Ctrl+Z deshacer · Mayús+Cmd/Ctrl+Z rehacer
       </p>
     </div>
+  )
+}
+
+type LeftTab = 'lib' | 'frame'
+type RightTab = 'sel' | 'tpl' | 'subs' | 'fx' | 'audio' | 'export'
+
+function EdTabs<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
+  return (
+    <div className="ed-tabs" role="tablist">
+      {options.map((o) => (
+        <button key={o.value} role="tab" aria-selected={value === o.value} className={`ed-tab ${value === o.value ? 'ed-tab-on' : ''}`} onClick={() => onChange(o.value)}>
+          {o.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** Datos del trozo de clip seleccionado (la velocidad y el congelado se cambian con los efectos rápidos). */
+function VideoInspector({ item }: { item: { inMs: number; durationMs: number; speed?: number } }) {
+  const sp = item.speed ?? 1
+  return (
+    <>
+      <div className="ed-panel-title">Trozo del clip</div>
+      <p className="muted small">
+        Desde {fmtTime(item.inMs)} del original · dura {fmtTime(item.durationMs)} · {sp === 0 ? 'fotograma congelado' : `velocidad ${sp}×`}
+      </p>
+      <p className="muted small">Arrastra sus bordes en la línea de tiempo para recortarlo; S divide en el cabezal y Supr lo borra.</p>
+    </>
   )
 }
 
