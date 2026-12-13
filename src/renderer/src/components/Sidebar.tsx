@@ -2,44 +2,44 @@ import type { AppState } from '@shared/state'
 import { Tile, type GlyphName } from './icons'
 import { Pill } from './ui'
 
-export type View = 'link' | 'nettest' | 'settings'
+export type View = 'home' | 'wizard' | 'link' | 'clips' | 'scenes' | 'plugins' | 'nettest' | 'settings'
 
 interface Item {
-  id: View | 'soon'
+  id: View
   label: string
   icon: GlyphName
-  soon?: boolean
 }
 
-const MAIN: Item[] = [
+const BROADCAST: Item[] = [
+  { id: 'home', label: 'Inicio', icon: 'home' },
+  { id: 'wizard', label: 'Asistente', icon: 'wand' },
+  { id: 'clips', label: 'Clips', icon: 'clip' },
+  { id: 'scenes', label: 'Escenas y audio', icon: 'scenes' },
+  { id: 'plugins', label: 'Plugins', icon: 'puzzle' }
+]
+const BROADCAST_NET: Item[] = [
   { id: 'link', label: 'Conexión', icon: 'link' },
   { id: 'nettest', label: 'Test de red', icon: 'gauge' }
 ]
-
-/** Funciones de fases siguientes: visibles pero inactivas. */
-const SOON: Item[] = [
-  { id: 'soon', label: 'Asistente', icon: 'wand', soon: true },
-  { id: 'soon', label: 'Clips', icon: 'clip', soon: true },
-  { id: 'soon', label: 'Escenas', icon: 'scenes', soon: true },
-  { id: 'soon', label: 'Plugins', icon: 'puzzle', soon: true }
+const GAME: Item[] = [
+  { id: 'link', label: 'Conexión', icon: 'link' },
+  { id: 'clips', label: 'Atajo de clip', icon: 'clip' }
 ]
+
+export function viewsFor(role: 'game' | 'broadcast' | null): View[] {
+  return role === 'game' ? [...GAME.map((i) => i.id), 'settings'] : [...BROADCAST, ...BROADCAST_NET].map((i) => i.id).concat('settings')
+}
 
 export function Sidebar({ state, view, onView }: { state: AppState; view: View; onView: (v: View) => void }) {
   const role = state.settings.role
-  const items = role === 'game' ? MAIN.filter((i) => i.id !== 'nettest') : MAIN
   const peerTone = state.peer.reachable ? 'ok' : state.settings.pairedPeer ? 'bad' : 'idle'
 
   const renderItem = (i: Item, key: string) => (
-    <button
-      key={key}
-      className={`nav-item ${i.id === view ? 'nav-on' : ''}`}
-      onClick={() => !i.soon && onView(i.id as View)}
-      disabled={i.soon}
-      aria-current={i.id === view ? 'page' : undefined}
-    >
-      <Tile name={i.icon} size={26} inactive={i.soon || i.id !== view} />
+    <button key={key} className={`nav-item ${i.id === view ? 'nav-on' : ''}`} onClick={() => onView(i.id)} aria-current={i.id === view ? 'page' : undefined}>
+      <Tile name={i.icon} size={26} inactive={i.id !== view} />
       <span className="nav-label">{i.label}</span>
-      {i.soon && <span className="chip chip-muted">Pronto</span>}
+      {i.id === 'clips' && role === 'broadcast' && state.features.uploads.some((u) => u.status === 'uploading') && <span className="chip chip-accent">Subiendo</span>}
+      {i.id === 'plugins' && state.features.plugins.items.some((p) => p.state === 'update_available') && <span className="chip chip-accent">Nuevo</span>}
     </button>
   )
 
@@ -56,9 +56,15 @@ export function Sidebar({ state, view, onView }: { state: AppState; view: View; 
       <div className="role-switch">{role === 'game' ? 'PC de juego' : 'PC de emisión'}</div>
 
       <nav className="nav" aria-label="Secciones">
-        {items.map((i) => renderItem(i, i.id))}
-        <div className="nav-sep">Próximas fases</div>
-        {SOON.map((i) => renderItem(i, i.label))}
+        {role === 'game' ? (
+          GAME.map((i) => renderItem(i, i.id))
+        ) : (
+          <>
+            {BROADCAST.map((i) => renderItem(i, i.id))}
+            <div className="nav-sep">Red entre PCs</div>
+            {BROADCAST_NET.map((i) => renderItem(i, i.id))}
+          </>
+        )}
       </nav>
 
       <div className="sidebar-foot">

@@ -1,4 +1,6 @@
 import type { SerializedError } from './errors'
+import type { FeaturesState } from '../main/hub'
+import type { CloudProviderId, Goal, MicPreset, Platform, PresetSummary, Quality, SceneTemplateResult, TransitionChoice } from './features'
 import type {
   AppSettings,
   DiscoveredPeer,
@@ -34,6 +36,7 @@ export interface AppState {
   netTest: { running: boolean; step: string | null; result: NetTestResult | null }
   /** Mensaje informativo/éxito para el usuario. */
   notice: { kind: 'success' | 'info' | 'warning'; text: string; at: number } | null
+  features: FeaturesState
 }
 
 /** API expuesta al renderer por el preload (contextBridge). */
@@ -53,7 +56,48 @@ export interface CompanionApi {
   connectLink(): Promise<IpcRes<null>>
   runNetTest(): Promise<IpcRes<NetTestResult>>
   dismissNotice(): Promise<void>
+  // Fase 2
+  saveStreamKey(platform: Platform, key: string, server: string | null): Promise<IpcRes<null>>
+  deleteStreamKey(platform: Platform): Promise<IpcRes<null>>
+  previewPreset(goal: Goal, quality: Quality, platform: Platform | null): Promise<IpcRes<PresetSummary>>
+  applyPreset(goal: Goal, quality: Quality, platform: Platform | null): Promise<IpcRes<PresetSummary>>
+  startSession(goal: Goal, quality: Quality, platform: Platform | null): Promise<IpcRes<PresetSummary>>
+  stopSession(): Promise<IpcRes<null>>
+  openHelp(topic: HelpTopic): Promise<void>
+  // Fase 3
+  clip(): Promise<IpcRes<null>>
+  refreshClips(): Promise<IpcRes<null>>
+  openClipsDir(): Promise<IpcRes<null>>
+  revealClip(file: string): Promise<IpcRes<null>>
+  uploadClip(file: string, provider?: Exclude<CloudProviderId, 'none'>): Promise<IpcRes<null>>
+  retryUpload(id: string): Promise<IpcRes<null>>
+  removeUpload(id: string): Promise<IpcRes<null>>
+  clearDoneUploads(): Promise<IpcRes<null>>
+  connectCloud(kind: 'gdrive' | 'youtube'): Promise<IpcRes<null>>
+  disconnectCloud(kind: 'gdrive' | 'youtube'): Promise<IpcRes<null>>
+  setClientSecret(secret: string | null): Promise<IpcRes<null>>
+  // Fase 4
+  createTemplates(): Promise<IpcRes<SceneTemplateResult>>
+  switchScene(name: string): Promise<IpcRes<null>>
+  ensureMic(): Promise<IpcRes<null>>
+  setMicDevice(id: string): Promise<IpcRes<null>>
+  setMetering(on: boolean): Promise<IpcRes<null>>
+  measureMic(): Promise<IpcRes<number | null>>
+  applyMic(preset: MicPreset, gainDb: number): Promise<IpcRes<string[]>>
+  setTransition(choice: TransitionChoice, durationMs: number): Promise<IpcRes<null>>
+  chooseStinger(durationMs: number): Promise<IpcRes<null>>
+  backupNow(): Promise<IpcRes<null>>
+  restoreBackup(id: string): Promise<IpcRes<null>>
+  openBackupsDir(): Promise<IpcRes<null>>
+  // Fase 5
+  refreshPlugins(): Promise<IpcRes<null>>
+  installPlugin(id: string): Promise<IpcRes<null>>
+  rollbackPlugin(id: string): Promise<IpcRes<null>>
+  uninstallPlugin(id: string): Promise<IpcRes<null>>
+  openPluginPage(id: string): Promise<IpcRes<null>>
 }
+
+export type HelpTopic = 'twitchKey' | 'youtubeKey' | 'googleConsole' | 'ndiRuntime' | 'rclone' | 'youtubeQuota'
 
 export type IpcRes<T> = { ok: true; data: T } | { ok: false; error: SerializedError }
 

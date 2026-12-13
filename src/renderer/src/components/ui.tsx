@@ -118,3 +118,73 @@ export function Switch(props: { checked: boolean; onChange: (v: boolean) => void
     </button>
   )
 }
+
+/** Ventana emergente accesible (Esc o clic fuera para cerrar). */
+export function Modal(props: { title: string; icon: GlyphName; onClose: () => void; children: ReactNode; footer?: ReactNode }) {
+  return (
+    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && props.onClose()} onKeyDown={(e) => e.key === 'Escape' && props.onClose()}>
+      <div className="modal" role="dialog" aria-modal="true" aria-label={props.title}>
+        <header className="modal-head">
+          <Tile name={props.icon} size={40} />
+          <h2 className="grow">{props.title}</h2>
+          <button className="icon-btn" onClick={props.onClose} aria-label="Cerrar">
+            <Glyph name="close" size={18} />
+          </button>
+        </header>
+        <div className="modal-body">{props.children}</div>
+        {props.footer && <footer className="modal-foot">{props.footer}</footer>}
+      </div>
+    </div>
+  )
+}
+
+/** Tarjeta grande seleccionable (asistente). */
+export function Choice(props: { icon: GlyphName; title: string; text: string; selected: boolean; onClick: () => void; badge?: string; disabled?: boolean }) {
+  return (
+    <button className={`choice ${props.selected ? 'choice-on' : ''}`} onClick={props.onClick} aria-pressed={props.selected} disabled={props.disabled}>
+      <Tile name={props.icon} size={40} inactive={!props.selected} />
+      <span className="choice-text">
+        <span className="choice-title">
+          {props.title}
+          {props.badge && <span className="chip chip-accent">{props.badge}</span>}
+        </span>
+        <span className="muted small">{props.text}</span>
+      </span>
+      <span className="choice-check" aria-hidden>
+        {props.selected && <Glyph name="check" size={16} />}
+      </span>
+    </button>
+  )
+}
+
+export function Progress(props: { value: number; tone?: Tone; label?: string }) {
+  const pct = Math.round(Math.max(0, Math.min(1, props.value)) * 100)
+  return (
+    <div className={`bar ${props.tone ? `bar-${props.tone}` : ''}`} role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={props.label}>
+      <span style={{ width: `${pct}%` }} />
+    </div>
+  )
+}
+
+/** Medidor de nivel en dBFS (−60…0) con zonas: verde hasta −12, ámbar hasta −3, rojo. */
+export function Meter(props: { peakDb: number | null; magDb: number | null }) {
+  const pos = (db: number | null) => (db === null ? 0 : Math.max(0, Math.min(1, (db + 60) / 60)) * 100)
+  const tone = props.peakDb === null ? '' : props.peakDb > -3 ? 'meter-bad' : props.peakDb > -12 ? 'meter-warn' : 'meter-ok'
+  return (
+    <div className={`meter ${tone}`} aria-label="Nivel del micrófono">
+      <span className="meter-mag" style={{ width: `${pos(props.magDb)}%` }} />
+      <span className="meter-peak" style={{ left: `${pos(props.peakDb)}%` }} />
+      <span className="meter-mark" style={{ left: `${pos(-12)}%` }} />
+      <span className="meter-mark" style={{ left: `${pos(-3)}%` }} />
+    </div>
+  )
+}
+
+export function Empty(props: { icon: GlyphName; children: ReactNode }) {
+  return (
+    <div className="empty">
+      <Tile name={props.icon} size={40} inactive />
+      <span className="muted">{props.children}</span>
+    </div>
+  )
+}

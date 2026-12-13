@@ -19,6 +19,23 @@ export type ErrorCode =
   | 'NETTEST_FAILED'
   | 'SECRETS_UNAVAILABLE'
   | 'INVALID_INPUT'
+  | 'OUTPUT_ACTIVE'
+  | 'STREAM_KEY_MISSING'
+  | 'REPLAY_BUFFER_OFF'
+  | 'CLOUD_NOT_CONNECTED'
+  | 'CLOUD_CONFIG_MISSING'
+  | 'CLOUD_UPLOAD_FAILED'
+  | 'CLOUD_QUOTA'
+  | 'OAUTH_FAILED'
+  | 'RCLONE_MISSING'
+  | 'OBS_MUST_BE_CLOSED'
+  | 'BACKUP_FAILED'
+  | 'TRANSITION_MISSING'
+  | 'PLUGIN_DOWNLOAD_FAILED'
+  | 'PLUGIN_CHECKSUM'
+  | 'PLUGIN_INCOMPATIBLE'
+  | 'PLUGIN_INSTALL_FAILED'
+  | 'PLUGIN_NO_BACKUP'
   | 'UNKNOWN'
 
 export const USER_MESSAGES: Record<ErrorCode, string> = {
@@ -46,6 +63,27 @@ export const USER_MESSAGES: Record<ErrorCode, string> = {
   SECRETS_UNAVAILABLE:
     'El llavero del sistema no está disponible, así que no puedo guardar datos sensibles de forma segura.',
   INVALID_INPUT: 'Algún dato introducido no es válido.',
+  OUTPUT_ACTIVE: 'Estás emitiendo o grabando. Detén la emisión o la grabación antes de cambiar la configuración.',
+  STREAM_KEY_MISSING: 'Falta la clave de emisión de esa plataforma. Pégala en el paso "Plataforma" del asistente.',
+  REPLAY_BUFFER_OFF:
+    'La repetición instantánea estaba apagada. Ya la encendí: a partir de ahora el botón de clip guarda los últimos segundos.',
+  CLOUD_NOT_CONNECTED: 'Tu cuenta en la nube no está conectada. Ve a Clips → Nube y pulsa "Conectar".',
+  CLOUD_CONFIG_MISSING:
+    'Falta el ID de cliente de Google. Sigue los pasos de Clips → Nube para crear el tuyo (es gratis) y pégalo allí.',
+  CLOUD_UPLOAD_FAILED: 'La subida falló. Lo reintentaré automáticamente; si sigue fallando revisa tu conexión a internet.',
+  CLOUD_QUOTA:
+    'Google rechazó la subida por límite de cuota (YouTube permite pocas subidas al día por proyecto). Se reintentará mañana o usa Google Drive.',
+  OAUTH_FAILED: 'No se pudo conectar la cuenta. Vuelve a intentarlo y acepta los permisos en el navegador.',
+  RCLONE_MISSING: 'No encontré rclone. Instálalo desde rclone.org y configura un remoto con "rclone config".',
+  OBS_MUST_BE_CLOSED: 'Cierra OBS antes de hacer esto (los archivos están en uso mientras OBS está abierto).',
+  BACKUP_FAILED: 'No se pudo completar la copia de seguridad. Revisa que haya espacio en disco.',
+  TRANSITION_MISSING:
+    'OBS no permite crear transiciones Stinger desde fuera. Créala una vez en OBS (Transiciones de escena → + → Stinger) y vuelve a pulsar.',
+  PLUGIN_DOWNLOAD_FAILED: 'No se pudo descargar el plugin. Revisa tu conexión a internet.',
+  PLUGIN_CHECKSUM: 'El archivo descargado no coincide con la huella del catálogo, así que NO lo instalé (podría estar dañado o manipulado).',
+  PLUGIN_INCOMPATIBLE: 'Este plugin no es compatible con tu versión de OBS o con este sistema.',
+  PLUGIN_INSTALL_FAILED: 'No se pudo instalar el plugin. Dejé todo como estaba.',
+  PLUGIN_NO_BACKUP: 'No hay una versión anterior guardada a la que volver.',
   UNKNOWN: 'Ocurrió un error inesperado. Revisa los registros para más detalle.'
 }
 

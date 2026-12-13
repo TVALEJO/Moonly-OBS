@@ -1,0 +1,104 @@
+[
+  {
+    "id": "distroav",
+    "name": "DistroAV (NDI)",
+    "description": "Envía y recibe vídeo por NDI en la red local. Lo usa OBS Companion para unir las dos PCs.",
+    "repo": "DistroAV/DistroAV",
+    "minObs": "31.1.1",
+    "minObsVerified": true,
+    "mac": "macos-universal\\.pkg$",
+    "win": "windows-x64\\.zip$",
+    "diskNames": ["distroav", "obs-ndi"],
+    "notes": "Necesita además el NDI Runtime 6.3 o superior (descarga gratuita en ndi.video). Sin él OBS no verá las fuentes NDI."
+  },
+  {
+    "id": "move-transition",
+    "name": "Move Transition",
+    "description": "Transiciones con movimiento: los elementos se desplazan suavemente entre escenas.",
+    "repo": "exeldro/obs-move-transition",
+    "minObs": "31.0.0",
+    "mac": "macos-universal\\.pkg$",
+    "win": "windows-programdata\\.zip$",
+    "diskNames": ["move-transition"]
+  },
+  {
+    "id": "advanced-scene-switcher",
+    "name": "Advanced Scene Switcher",
+    "description": "Automatiza cambios de escena según ventana activa, audio, hora y muchas condiciones más.",
+    "repo": "WarmUpTill/SceneSwitcher",
+    "minObs": "31.0.0",
+    "mac": "macos-universal\\.pkg$",
+    "win": "windows-x64\\.zip$",
+    "diskNames": ["advanced-scene-switcher"]
+  },
+  {
+    "id": "source-record",
+    "name": "Source Record",
+    "description": "Graba una fuente o escena concreta por separado (por ejemplo, sólo la cámara).",
+    "repo": "exeldro/obs-source-record",
+    "minObs": "31.0.0",
+    "mac": "macos-universal\\.pkg$",
+    "win": "windows-OBS33\\.zip$",
+    "diskNames": ["source-record"]
+  },
+  {
+    "id": "source-clone",
+    "name": "Source Clone",
+    "description": "Duplica una fuente para usarla con filtros distintos sin capturarla dos veces.",
+    "repo": "exeldro/obs-source-clone",
+    "minObs": "31.0.0",
+    "mac": "macos-universal\\.pkg$",
+    "win": "windows-programdata\\.zip$",
+    "diskNames": ["source-clone"]
+  },
+  {
+    "id": "shaderfilter",
+    "name": "Shader Filter",
+    "description": "Efectos visuales por shader: bordes, brillos, viñetas, distorsiones.",
+    "repo": "exeldro/obs-shaderfilter",
+    "minObs": "31.0.0",
+    "mac": "macos-universal\\.pkg$",
+    "win": "windows\\.zip$",
+    "diskNames": ["obs-shaderfilter"]
+  },
+  {
+    "id": "composite-blur",
+    "name": "Composite Blur",
+    "description": "Desenfoques de calidad (gaussiano, de movimiento, por máscara) para fondos y transiciones.",
+    "repo": "FiniteSingularity/obs-composite-blur",
+    "minObs": "31.0.0",
+    "mac": "macos-universal\\.pkg$",
+    "win": "windows-x64\\.zip$",
+    "diskNames": ["obs-composite-blur"]
+  },
+  {
+    "id": "vertical-canvas",
+    "name": "Vertical Canvas (Aitum)",
+    "description": "Un segundo lienzo vertical para TikTok, Shorts y Reels a la vez que el horizontal.",
+    "repo": "Aitum/obs-vertical-canvas",
+    "minObs": "31.0.0",
+    "mac": "macos-universal\\.pkg$",
+    "win": "windows-OBS33\\.zip$",
+    "diskNames": ["vertical-canvas"]
+  },
+  {
+    "id": "multi-rtmp",
+    "name": "Multiple RTMP Outputs",
+    "description": "Emite a varias plataformas a la vez desde un mismo OBS.",
+    "repo": "sorayuki/obs-multi-rtmp",
+    "minObs": "31.0.0",
+    "mac": "macos-universal\\.pkg$",
+    "win": "windows-x64\\.zip$",
+    "diskNames": ["obs-multi-rtmp"]
+  },
+  {
+    "id": "background-removal",
+    "name": "Background Removal",
+    "description": "Quita o desenfoca el fondo de la webcam sin pantalla verde (usa IA local).",
+    "repo": "royshil/obs-backgroundremoval",
+    "minObs": "31.0.0",
+    "mac": "macos-universal\\.pkg$",
+    "win": "windows-x64\\.zip$",
+    "diskNames": ["obs-backgroundremoval"]
+  }
+]

@@ -1,4 +1,5 @@
 import type { SerializedError } from './errors'
+import type { CloudSettings, Goal, MicPreset, Quality, StreamTarget } from './features'
 
 export type Role = 'game' | 'broadcast'
 export type Transport = 'ndi' | 'srt'
@@ -33,6 +34,19 @@ export interface AppSettings {
   /** Host manual (si el descubrimiento automático no funciona). */
   manualPeerHost: string | null
   theme: Theme
+  /** Fase 2: asistente */
+  rememberChoice: boolean
+  lastGoal: Goal | null
+  lastQuality: Quality | null
+  streamTarget: StreamTarget | null
+  /** Fase 3: clips */
+  clipSeconds: number
+  clipHotkey: string
+  cloud: CloudSettings
+  /** Fase 4 */
+  sceneHotkeys: boolean
+  micPreset: MicPreset | null
+  stingerPath: string | null
 }
 
 export interface ObsInstallInfo {
@@ -56,6 +70,14 @@ export interface ObsStatus {
   outputTotalFrames: number
   streaming: boolean
   recording: boolean
+  replayBuffer: boolean
+  /** kbps de salida del stream (calculado entre sondeos). */
+  streamKbps: number | null
+  streamDurationMs: number | null
+  recordDurationMs: number | null
+  streamCongestion: number | null
+  scenes: string[]
+  currentScene: string | null
   lastError: SerializedError | null
 }
 
@@ -80,6 +102,8 @@ export interface PeerStatus {
   >
   transport: Transport | null
   encoder: HwEncoder | null
+  /** Contador de clips pedidos desde la PC de juego (la de emisión guarda cuando sube). */
+  clipRequests?: number
 }
 
 export interface TransportRequest {

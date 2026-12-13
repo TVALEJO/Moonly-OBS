@@ -28,7 +28,17 @@ export function defaultSettings(): AppSettings {
     srtBitrateKbps: 25000,
     pairedPeer: null,
     manualPeerHost: null,
-    theme: 'dark'
+    theme: 'dark',
+    rememberChoice: false,
+    lastGoal: null,
+    lastQuality: null,
+    streamTarget: null,
+    clipSeconds: 30,
+    clipHotkey: 'CommandOrControl+Alt+C',
+    cloud: { provider: 'none', autoUpload: false, gdriveFolderName: 'Clips OBS', rcloneRemote: '', googleClientId: '' },
+    sceneHotkeys: true,
+    micPreset: null,
+    stingerPath: null
   }
 }
 
@@ -57,7 +67,35 @@ export function sanitizeSettings(raw: unknown, base = defaultSettings()): AppSet
   } else if (r.pairedPeer === null) s.pairedPeer = null
   if (r.manualPeerHost === null || isValidHost(r.manualPeerHost)) s.manualPeerHost = r.manualPeerHost ?? null
   if (r.theme === 'dark' || r.theme === 'light') s.theme = r.theme
+  if (typeof r.rememberChoice === 'boolean') s.rememberChoice = r.rememberChoice
+  if (r.lastGoal === 'stream' || r.lastGoal === 'record' || r.lastGoal === null) s.lastGoal = r.lastGoal
+  if (r.lastQuality === 'alta' || r.lastQuality === 'media' || r.lastQuality === 'baja' || r.lastQuality === null) s.lastQuality = r.lastQuality
+  if (r.streamTarget === null) s.streamTarget = null
+  else if (r.streamTarget && ['twitch', 'youtube', 'custom_rtmp', 'custom_srt'].includes(r.streamTarget.platform)) {
+    const server = typeof r.streamTarget.server === 'string' && isValidStreamUrl(r.streamTarget.server) ? r.streamTarget.server : null
+    s.streamTarget = { platform: r.streamTarget.platform, server }
+  }
+  if (Number.isInteger(r.clipSeconds) && r.clipSeconds! >= 5 && r.clipSeconds! <= 600) s.clipSeconds = r.clipSeconds!
+  if (typeof r.clipHotkey === 'string' && /^[A-Za-z0-9+]{3,40}$/.test(r.clipHotkey)) s.clipHotkey = r.clipHotkey
+  if (r.cloud && typeof r.cloud === 'object') {
+    const c = r.cloud
+    s.cloud = {
+      provider: ['none', 'gdrive', 'youtube', 'rclone'].includes(c.provider) ? c.provider : s.cloud.provider,
+      autoUpload: typeof c.autoUpload === 'boolean' ? c.autoUpload : s.cloud.autoUpload,
+      gdriveFolderName: typeof c.gdriveFolderName === 'string' && c.gdriveFolderName.trim() ? c.gdriveFolderName.trim().slice(0, 100) : s.cloud.gdriveFolderName,
+      rcloneRemote: typeof c.rcloneRemote === 'string' && /^[\w .:/-]{0,200}$/.test(c.rcloneRemote) ? c.rcloneRemote : s.cloud.rcloneRemote,
+      googleClientId: typeof c.googleClientId === 'string' && /^[\w.-]{0,200}$/.test(c.googleClientId) ? c.googleClientId : s.cloud.googleClientId
+    }
+  }
+  if (typeof r.sceneHotkeys === 'boolean') s.sceneHotkeys = r.sceneHotkeys
+  if (r.micPreset === null || r.micPreset === 'suave' || r.micPreset === 'normal' || r.micPreset === 'fuerte') s.micPreset = r.micPreset ?? s.micPreset
+  if (r.stingerPath === null || (typeof r.stingerPath === 'string' && r.stingerPath.length < 1024)) s.stingerPath = r.stingerPath ?? s.stingerPath
   return s
+}
+
+/** URL de servidor de streaming personalizada: rtmp, rtmps o srt, sin espacios. */
+export function isValidStreamUrl(v: string): boolean {
+  return /^(rtmps?|srt):\/\/[^\s]{3,500}$/i.test(v)
 }
 
 /** Acepta IPv4 o nombre de host sencillo (sin esquema, ruta ni espacios). */

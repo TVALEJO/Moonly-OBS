@@ -1,6 +1,6 @@
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { app, BrowserWindow, ipcMain, safeStorage, shell } from 'electron'
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, safeStorage, shell } from 'electron'
 import { OBSWebSocket } from 'obs-websocket-js/json'
 import { AppError, serializeError } from '@shared/errors'
 import { IPC, type AppState } from '@shared/state'
@@ -10,6 +10,34 @@ import type { ObsClient } from './obs/controller'
 import { OBS_DOWNLOAD_URL } from './obs/install'
 import { currentEnv } from './obs/paths'
 import { isValidHost } from './settings'
+import { HOTKEY_SCENES } from './features/scenes'
+import { STREAM_KEY_HELP } from './features/presets'
+import type { HelpTopic } from '@shared/state'
+
+// Ayudas externas permitidas (la UI sólo pide un tema, nunca una URL).
+const HELP_URLS: Record<HelpTopic, string> = {
+  twitchKey: STREAM_KEY_HELP.twitch.url!,
+  youtubeKey: 'https://studio.youtube.com',
+  googleConsole: 'https://console.cloud.google.com/apis/credentials',
+  ndiRuntime: 'https://ndi.video/tools/',
+  rclone: 'https://rclone.org/install/',
+  youtubeQuota: 'https://developers.google.com/youtube/v3/determine_quota_cost'
+}
+
+const PLATFORMS = ['twitch', 'youtube', 'custom_rtmp', 'custom_srt']
+const GOALS = ['stream', 'record']
+const QUALITIES = ['alta', 'media', 'baja']
+function oneOf<T extends string>(v: unknown, list: string[], what: string): T {
+  if (typeof v !== 'string' || !list.includes(v)) throw new AppError('INVALID_INPUT', what)
+  return v as T
+}
+function str(v: unknown, what: string, max = 1024): string {
+  if (typeof v !== 'string' || v.length > max) throw new AppError('INVALID_INPUT', what)
+  return v
+}
+function optPlatform(v: unknown): any {
+  return v === null || v === undefined ? null : oneOf(v, PLATFORMS, 'plataforma')
+}
 
 // Sólo en desarrollo: carpeta de datos aislada y captura automática (test de humo).
 if (!app.isPackaged && process.env.OC_USER_DATA) app.setPath('userData', process.env.OC_USER_DATA)
@@ -66,7 +94,7 @@ function createWindow(): void {
     if (!url.startsWith('file://') && !url.startsWith(process.env.ELECTRON_RENDERER_URL ?? '\u0000')) e.preventDefault()
   })
   if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) void win.loadURL(process.env.ELECTRON_RENDERER_URL)
-  else void win.loadFile(join(here, '../renderer/index.html'))
+  else void win.loadFile(join(here, '../renderer/index.html'), !app.isPackaged && process.env.OC_VIEW ? { hash: `view=${process.env.OC_VIEW}` } : undefined)
 }
 
 type Handler = (...args: any[]) => Promise<unknown> | unknown
@@ -76,6 +104,7 @@ function registerIpc(c: CompanionCore): void {
     await fn()
     return c.getState()
   }
+  const h = c.hub
   const handlers: Record<string, Handler> = {
     chooseRole: (role: unknown) => {
       if (role !== 'game' && role !== 'broadcast') throw new AppError('INVALID_INPUT', 'rol')
@@ -94,7 +123,50 @@ function registerIpc(c: CompanionCore): void {
     },
     unpair: () => (c.unpair(), null),
     connectLink: () => c.connectLink().then(() => null),
-    runNetTest: () => c.runNetTest()
+    runNetTest: () => c.runNetTest(),
+    // ---- Fase 2
+    saveStreamKey: (p: unknown, k: unknown, srv: unknown) => (h.saveStreamKey(oneOf(p, PLATFORMS, 'plataforma'), str(k, 'clave', 600), srv === null || srv === undefined ? null : str(srv, 'servidor', 600)), null),
+    deleteStreamKey: (p: unknown) => (h.deleteStreamKey(oneOf(p, PLATFORMS, 'plataforma')), null),
+    previewPreset: (g: unknown, q: unknown, p: unknown) => h.previewPreset(oneOf(g, GOALS, 'objetivo'), oneOf(q, QUALITIES, 'calidad'), optPlatform(p)),
+    applyPreset: (g: unknown, q: unknown, p: unknown) => h.applyPreset(oneOf(g, GOALS, 'objetivo'), oneOf(q, QUALITIES, 'calidad'), optPlatform(p)),
+    startSession: (g: unknown, q: unknown, p: unknown) => h.startSession(oneOf(g, GOALS, 'objetivo'), oneOf(q, QUALITIES, 'calidad'), optPlatform(p)),
+    stopSession: () => h.stopSession().then(() => null),
+    // ---- Fase 3
+    clip: () => h.clip().then(() => null),
+    refreshClips: () => (h.refreshClips(), null),
+    openClipsDir: () => h.openClipsDir().then(() => null),
+    revealClip: (f: unknown) => h.revealClip(str(f, 'archivo')).then(() => null),
+    uploadClip: (f: unknown, p: unknown) => (h.uploadClip(str(f, 'archivo'), p === undefined || p === null ? undefined : oneOf(p, ['gdrive', 'youtube', 'rclone'], 'proveedor')), null),
+    retryUpload: (id: unknown) => (h.retryUpload(str(id, 'id', 64)), null),
+    removeUpload: (id: unknown) => (h.removeUpload(str(id, 'id', 64)), null),
+    clearDoneUploads: () => (h.clearDoneUploads(), null),
+    connectCloud: (k: unknown) => h.connectCloud(oneOf(k, ['gdrive', 'youtube'], 'cuenta')).then(() => null),
+    disconnectCloud: (k: unknown) => h.disconnectCloud(oneOf(k, ['gdrive', 'youtube'], 'cuenta')).then(() => null),
+    setClientSecret: (v: unknown) => (h.setClientSecret(v === null ? null : str(v, 'secreto', 200)), null),
+    // ---- Fase 4
+    createTemplates: () => h.createTemplates(),
+    switchScene: (n: unknown) => h.switchScene(str(n, 'escena', 200)).then(() => null),
+    ensureMic: () => h.ensureMic().then(() => null),
+    setMicDevice: (id: unknown) => h.setMicDevice(str(id, 'micro', 500)).then(() => null),
+    setMetering: (on: unknown) => h.setMetering(on === true).then(() => null),
+    measureMic: () => h.measureMic(),
+    applyMic: (p: unknown, g: unknown) => h.applyMic(oneOf(p, ['suave', 'normal', 'fuerte'], 'preset'), typeof g === 'number' ? g : 0),
+    setTransition: (ch: unknown, ms: unknown) => h.setTransition(oneOf(ch, ['cut', 'fade', 'stinger'], 'transición'), typeof ms === 'number' ? ms : 300, null).then(() => null),
+    chooseStinger: async (ms: unknown) => {
+      const r = await dialog.showOpenDialog(win!, { title: 'Elige el vídeo del stinger', properties: ['openFile'], filters: [{ name: 'Vídeo', extensions: ['webm', 'mov', 'mp4', 'mkv'] }] })
+      if (r.canceled || !r.filePaths[0]) return null
+      await h.setTransition('stinger', typeof ms === 'number' ? ms : 1000, r.filePaths[0])
+      return null
+    },
+    backupNow: () => (h.backupNow(), null),
+    restoreBackup: (id: unknown) => h.restore(str(id, 'copia', 64)).then(() => null),
+    openBackupsDir: () => h.openBackupsDir().then(() => null),
+    // ---- Fase 5
+    refreshPlugins: () => h.refreshPlugins().then(() => null),
+    installPlugin: (id: unknown) => h.installPlugin(str(id, 'plugin', 40)).then(() => null),
+    rollbackPlugin: (id: unknown) => h.rollbackPlugin(str(id, 'plugin', 40)).then(() => null),
+    uninstallPlugin: (id: unknown) => h.uninstallPlugin(str(id, 'plugin', 40)).then(() => null),
+    openPluginPage: (id: unknown) => h.openPluginPage(str(id, 'plugin', 40)).then(() => null)
   }
 
   ipcMain.handle(IPC.getState, () => c.getState())
@@ -104,6 +176,10 @@ function registerIpc(c: CompanionCore): void {
     if (name === 'openObsDownload') return void shell.openExternal(OBS_DOWNLOAD_URL)
     if (name === 'openLogs') return void c.openLogs()
     if (name === 'dismissNotice') return void c.dismissNotice()
+    if (name === 'openHelp') {
+      const url = HELP_URLS[args[0] as HelpTopic]
+      return url ? void shell.openExternal(url) : undefined
+    }
     const h = handlers[name]
     if (!h) return { ok: false, error: serializeError(new AppError('INVALID_INPUT', `IPC desconocido: ${name}`)) }
     try {
@@ -114,7 +190,37 @@ function registerIpc(c: CompanionCore): void {
       return { ok: false, error: err }
     }
   })
-  c.on('state', (s: AppState) => win?.webContents.send(IPC.state, s))
+  c.on('state', (s: AppState) => {
+    win?.webContents.send(IPC.state, s)
+    syncHotkeys(c, s)
+  })
+}
+
+// ------------------------------------------------------------------ atajos globales
+let hotkeyKey = ''
+function syncHotkeys(c: CompanionCore, s: AppState): void {
+  const key = `${s.settings.role}|${s.settings.clipHotkey}|${s.settings.sceneHotkeys}`
+  if (key === hotkeyKey) return
+  hotkeyKey = key
+  globalShortcut.unregisterAll()
+  if (!s.settings.role) return
+  let clipOk = false
+  try {
+    clipOk = globalShortcut.register(s.settings.clipHotkey, () => void c.hub.safe('Clip', () => c.hub.clip()))
+  } catch (e) {
+    log.warn('Atajo de clip inválido', { hotkey: s.settings.clipHotkey, e: String(e) })
+  }
+  let scenesOk = false
+  if (s.settings.role === 'broadcast' && s.settings.sceneHotkeys) {
+    scenesOk = HOTKEY_SCENES.map((scene, i) => {
+      try {
+        return globalShortcut.register(`CommandOrControl+Alt+${i + 1}`, () => void c.hub.safe('Atajo de escena', () => c.hub.switchScene(scene)))
+      } catch {
+        return false
+      }
+    }).every(Boolean)
+  }
+  c.hub.setHotkeyStatus({ clip: s.settings.clipHotkey, clipOk, scenes: s.settings.sceneHotkeys, scenesOk })
 }
 
 app.on('second-instance', () => {
@@ -136,7 +242,10 @@ app.whenReady().then(async () => {
     openExternal: (url) => shell.openExternal(url),
     openPath: async (p) => {
       shell.showItemInFolder(p)
-    }
+    },
+    desktopDir: app.getPath('desktop'),
+    videosDir: app.getPath('videos'),
+    arch: process.arch
   })
   registerIpc(core)
   createWindow()
@@ -151,5 +260,6 @@ app.on('window-all-closed', () => {
 })
 
 app.on('before-quit', () => {
+  globalShortcut.unregisterAll()
   void core?.stop()
 })

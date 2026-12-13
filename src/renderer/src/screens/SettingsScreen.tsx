@@ -1,6 +1,7 @@
 import type { AppState } from '@shared/state'
 import type { Theme } from '@shared/types'
-import { Button, Card, Segmented } from '../components/ui'
+import { Button, Card, Empty, ErrorNote, Segmented } from '../components/ui'
+import { fmtBytes, fmtDate } from '../format'
 import { useAction } from '../store'
 
 export function SettingsScreen({ state }: { state: AppState }) {
@@ -41,6 +42,8 @@ export function SettingsScreen({ state }: { state: AppState }) {
         </div>
       </Card>
 
+      {s.role === 'broadcast' && <BackupsCard state={state} />}
+
       <Card title="Registros" icon="logs">
         <div className="setting-row">
           <p className="muted grow">Archivos rotados para depurar. Nunca guardan contraseñas ni claves.</p>
@@ -50,5 +53,48 @@ export function SettingsScreen({ state }: { state: AppState }) {
         </div>
       </Card>
     </div>
+  )
+}
+
+function BackupsCard({ state }: { state: AppState }) {
+  const now = useAction(window.companion.backupNow)
+  const restore = useAction(window.companion.restoreBackup)
+  const b = state.features.backups
+  return (
+    <Card
+      title="Copias de seguridad de OBS"
+      icon="history"
+      wide
+      aside={
+        <div className="row">
+          <Button variant="ghost" size="sm" icon="folder" onClick={() => void window.companion.openBackupsDir()}>
+            Abrir carpeta
+          </Button>
+          <Button size="sm" icon="shield" pending={now.pending} onClick={() => void now.run()}>
+            Crear ahora
+          </Button>
+        </div>
+      }
+    >
+      <p className="muted">Guarda perfiles, escenas y ajustes de OBS (no la contraseña del control remoto). Se crea una sola antes del primer cambio de cada sesión. Para restaurar, cierra OBS.</p>
+      {b.length ? (
+        <ul className="list">
+          {b.map((x) => (
+            <li key={x.id}>
+              <span className="grow">
+                {fmtDate(x.createdAt)} <span className="muted small">· {x.label || 'Copia'}</span>
+              </span>
+              <span className="muted small">{fmtBytes(x.sizeBytes)}</span>
+              <Button variant="secondary" size="sm" icon="history" pending={restore.pending} onClick={() => void restore.run(x.id)}>
+                Restaurar
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <Empty icon="history">Aún no hay copias.</Empty>
+      )}
+      <ErrorNote error={now.error ?? restore.error} onClose={() => (now.clearError(), restore.clearError())} />
+    </Card>
   )
 }

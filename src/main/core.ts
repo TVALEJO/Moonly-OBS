@@ -27,6 +27,8 @@ import {
 import { SecretStore, type CryptoBackend } from './secrets'
 import { DEFAULT_PORTS, SettingsStore } from './settings'
 import { detectGpuNames, detectLinkType } from './system'
+import { FeatureHub } from './hub'
+import type { FetchFn } from './cloud/oauth'
 
 export interface CoreDeps {
   userDataDir: string
@@ -38,6 +40,10 @@ export interface CoreDeps {
   openExternal: (url: string) => Promise<void>
   openPath: (p: string) => Promise<void>
   discoveryPort?: number
+  desktopDir?: string
+  videosDir?: string
+  arch?: string
+  fetch?: FetchFn
 }
 
 const PAIRING_TTL_MS = 5 * 60 * 1000
@@ -47,7 +53,9 @@ export class CompanionCore extends EventEmitter {
   readonly secrets: SecretStore
   readonly obsInstall: ObsInstall
   readonly obs: ObsController
+  readonly hub: FeatureHub
   private readonly log: ScopedLogger
+  private lastPeerClipRequests: number | null = null
   private discovery: Discovery | null = null
   private peerServer: PeerServer | null = null
   private udpServer: UdpEchoServer | null = null
@@ -78,9 +86,34 @@ export class CompanionCore extends EventEmitter {
       encoder: null,
       busy: null,
       netTest: { running: false, step: null, result: null },
-      notice: null
+      notice: null,
+      features: undefined as never
     }
+    this.hub = new FeatureHub({
+      obs: this.obs,
+      obsInstall: this.obsInstall,
+      secrets: this.secrets,
+      settings: this.settings,
+      log: deps.logger.scope('features'),
+      env: deps.env,
+      arch: deps.arch ?? process.arch,
+      userDataDir: deps.userDataDir,
+      desktopDir: deps.desktopDir ?? join(deps.env.home, 'Desktop'),
+      videosDir: deps.videosDir ?? join(deps.env.home, deps.env.platform === 'darwin' ? 'Movies' : 'Videos'),
+      fetch: deps.fetch,
+      openExternal: deps.openExternal,
+      openPath: deps.openPath,
+      notify: (k, t) => this.notify(k, t),
+      encoder: () => this.state.encoder ?? 'x264',
+      patch: (features) => this.patch({ features, settings: this.settings.get() }),
+      role: () => this.settings.get().role
+    })
+    this.state.features = this.hub.get()
     this.obs.on('status', (s) => this.patch({ obs: s }))
+    this.obs.on('connected', () => {
+      void this.hub.refreshTransitions().catch(() => undefined)
+      void this.hub.refreshPlugins().catch(() => undefined)
+    })
   }
 
   getState(): AppState {
@@ -111,6 +144,7 @@ export class CompanionCore extends EventEmitter {
       obs: { ...this.state.obs, installed: install.installed, running: await this.obsInstall.isRunning() }
     })
     this.log.info('Arranque', { install, linkType, gpus })
+    await this.hub.start()
     if (this.settings.get().role) await this.startRoleServices()
     // Si OBS ya está abierto y tenemos contraseña, conectamos sin tocar nada.
     const pw = this.secrets.has('obs.websocketPassword') ? this.secrets.get('obs.websocketPassword') : null
@@ -118,6 +152,7 @@ export class CompanionCore extends EventEmitter {
   }
 
   async stop(): Promise<void> {
+    this.hub.stop()
     this.stopRoleServices()
     await this.obs.disconnect()
   }
@@ -176,7 +211,7 @@ export class CompanionCore extends EventEmitter {
         this.notify('warning', `No pude abrir el puerto ${s.peerPort}. ¿Hay otra copia de la app abierta?`)
       }
     } else {
-      this.peerPoll = setInterval(() => void this.refreshPeer(), 3000)
+      this.peerPoll = setInterval(() => void this.refreshPeer(), 1500)
       void this.refreshPeer()
     }
   }
@@ -211,8 +246,10 @@ export class CompanionCore extends EventEmitter {
   updateSettings(patch: Partial<AppSettings>): void {
     // Campos que no se pueden cambiar desde la UI directamente.
     const { deviceId: _a, pairedPeer: _b, role: _c, ...safe } = patch
-    this.settings.update(safe)
+    if (safe.cloud?.rcloneRemote) this.hub.checkRclone(safe.cloud.rcloneRemote)
+    this.settings.update(safe.cloud ? { ...safe, cloud: { ...this.settings.get().cloud, ...safe.cloud } } : safe)
     this.patch({ settings: this.settings.get() })
+    this.emit('settings', this.settings.get())
   }
 
   // --------------------------------------------------------------------- OBS
@@ -297,6 +334,10 @@ export class CompanionCore extends EventEmitter {
     try {
       const status = await this.peerClient().status()
       this.patch({ peer: { reachable: true, status, lastError: null } })
+      // Atajo de clip pulsado en la PC de juego: guardamos aquí (tenemos el búfer de repetición).
+      const n = status.clipRequests ?? 0
+      if (this.lastPeerClipRequests !== null && n > this.lastPeerClipRequests) void this.hub.safe('Clip remoto', () => this.hub.clip())
+      this.lastPeerClipRequests = n
     } catch (e) {
       this.patch({ peer: { reachable: false, status: this.state.peer.status, lastError: serializeError(e) } })
     }
@@ -321,7 +362,8 @@ export class CompanionCore extends EventEmitter {
         streaming: o.streaming
       },
       transport: this.activeTransport?.transport ?? null,
-      encoder: this.state.encoder
+      encoder: this.state.encoder,
+      clipRequests: this.state.features.clipRequests
     }
   }
 

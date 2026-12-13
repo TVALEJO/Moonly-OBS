@@ -1,6 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Glyph } from './components/icons'
-import { Sidebar, type View } from './components/Sidebar'
+import { Sidebar, viewsFor, type View } from './components/Sidebar'
+import { ClipsScreen } from './screens/ClipsScreen'
+import { HomeScreen } from './screens/HomeScreen'
+import { PluginsScreen } from './screens/PluginsScreen'
+import { ScenesScreen } from './screens/ScenesScreen'
+import { WizardScreen } from './screens/WizardScreen'
 import { BroadcastScreen } from './screens/BroadcastScreen'
 import { GameScreen } from './screens/GameScreen'
 import { NetTestScreen } from './screens/NetTestScreen'
@@ -17,12 +22,18 @@ const TITLES: Record<View, { title: string; lede: (game: boolean) => string }> =
         : 'Esta PC recibe la señal del juego dentro de OBS para mezclar, transmitir o grabar.'
   },
   nettest: { title: 'Test de red', lede: () => 'Comprueba si tu red aguanta el envío antes de jugar.' },
-  settings: { title: 'Ajustes', lede: () => 'Apariencia, rol de este equipo y registros.' }
+  settings: { title: 'Ajustes', lede: (game) => (game ? 'Apariencia, rol de este equipo y registros.' : 'Apariencia, copias de seguridad de OBS, rol de este equipo y registros.') },
+  home: { title: 'Inicio', lede: () => 'Todo lo importante de un vistazo: directo, escenas, clips y la PC de juego.' },
+  wizard: { title: 'Asistente', lede: () => 'Transmitir o grabar en tres pasos, con la mejor configuración para tu equipo.' },
+  clips: { title: 'Clips', lede: (game) => (game ? 'Guarda jugadas desde esta PC con un atajo de teclado.' : 'Guarda las mejores jugadas y súbelas a la nube.') },
+  scenes: { title: 'Escenas y audio', lede: () => 'Plantillas de escenas, transiciones y un micrófono que suena bien.' },
+  plugins: { title: 'Plugins', lede: () => 'Instala plugins verificados para OBS con un clic, y vuelve atrás si algo no te gusta.' }
 }
 
 export function App() {
   const state = useAppState()
-  const [view, setView] = useState<View>('link')
+  // Vista inicial opcional por hash (#view=clips): sólo lo usan las capturas de desarrollo.
+  const [view, setView] = useState<View | null>(() => (/^#view=(\w+)$/.exec(location.hash)?.[1] as View | undefined) ?? null)
 
   useEffect(() => {
     if (state) document.documentElement.dataset.theme = state.settings.theme
@@ -44,7 +55,8 @@ export function App() {
 
   const role = state.settings.role
   const game = role === 'game'
-  const current: View = game && view === 'nettest' ? 'link' : view
+  const allowed = viewsFor(role)
+  const current: View = view && allowed.includes(view) ? view : game ? 'link' : 'home'
 
   return (
     <div className={`app platform-${state.platform}`}>
@@ -58,6 +70,11 @@ export function App() {
               <h1>{TITLES[current].title}</h1>
               <p className="lede">{TITLES[current].lede(game)}</p>
             </div>
+            {current === 'home' && <HomeScreen state={state} go={setView} />}
+            {current === 'wizard' && <WizardScreen state={state} />}
+            {current === 'clips' && <ClipsScreen state={state} />}
+            {current === 'scenes' && <ScenesScreen state={state} />}
+            {current === 'plugins' && <PluginsScreen state={state} />}
             {current === 'link' && (game ? <GameScreen state={state} /> : <BroadcastScreen state={state} onNetTest={() => setView('nettest')} />)}
             {current === 'nettest' && <NetTestScreen state={state} />}
             {current === 'settings' && <SettingsScreen state={state} />}

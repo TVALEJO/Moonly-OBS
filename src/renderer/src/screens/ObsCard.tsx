@@ -2,7 +2,7 @@ import type { AppState } from '@shared/state'
 import { Button, Card, ErrorNote, Pill } from '../components/ui'
 import { useAction } from '../store'
 
-export function ObsCard({ state, step }: { state: AppState; step: number }) {
+export function ObsCard({ state, step }: { state: AppState; step?: number }) {
   const prepare = useAction(window.companion.prepareObs)
   const { obs, obsInstall } = state
   const installed = obsInstall?.installed ?? false

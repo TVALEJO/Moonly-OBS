@@ -1,0 +1,269 @@
+{
+  "schemaVersion": 1,
+  "catalogVersion": "2026.12.13",
+  "generatedAt": "2026-12-13T02:32:59.481Z",
+  "plugins": [
+    {
+      "id": "distroav",
+      "name": "DistroAV (NDI)",
+      "description": "Envía y recibe vídeo por NDI en la red local. Lo usa OBS Companion para unir las dos PCs.",
+      "repo": "DistroAV/DistroAV",
+      "homepage": "https://github.com/DistroAV/DistroAV",
+      "version": "6.2.2",
+      "publishedAt": "2026-10-14T19:38:22Z",
+      "minObs": "31.1.1",
+      "minObsVerified": true,
+      "mac": {
+        "asset": "distroav-6.2.2-macos-universal.pkg",
+        "url": "https://github.com/DistroAV/DistroAV/releases/download/6.2.2/distroav-6.2.2-macos-universal.pkg",
+        "sha256": "fd95f2bd8b36b4792aed16627ab44a46a35d3c3da808719d0d897c16c6236e63",
+        "size": 2608434
+      },
+      "win": {
+        "asset": "distroav-6.2.2-windows-x64.zip",
+        "url": "https://github.com/DistroAV/DistroAV/releases/download/6.2.2/distroav-6.2.2-windows-x64.zip",
+        "sha256": "8dae9321c81440f9f7f55b8691c99b94943189e9a8bc20b28cbbe818d546fccd",
+        "size": 2937057
+      },
+      "diskNames": [
+        "distroav",
+        "obs-ndi"
+      ],
+      "notes": "Necesita además el NDI Runtime 6.3 o superior (descarga gratuita en ndi.video). Sin él OBS no verá las fuentes NDI."
+    },
+    {
+      "id": "move-transition",
+      "name": "Move Transition",
+      "description": "Transiciones con movimiento: los elementos se desplazan suavemente entre escenas.",
+      "repo": "exeldro/obs-move-transition",
+      "homepage": "https://github.com/exeldro/obs-move-transition",
+      "version": "3.2.2",
+      "publishedAt": "2026-11-14T16:56:22Z",
+      "minObs": "31.0.0",
+      "minObsVerified": false,
+      "mac": {
+        "asset": "move-transition-3.2.2-macos-universal.pkg",
+        "url": "https://github.com/exeldro/obs-move-transition/releases/download/3.2.2/move-transition-3.2.2-macos-universal.pkg",
+        "sha256": "64ca2cd970fdf135a5040cceb499f79620c95ed6e036da416ce569b6c8b85477",
+        "size": 987963
+      },
+      "win": {
+        "asset": "move-transition-3.2.2-windows-programdata.zip",
+        "url": "https://github.com/exeldro/obs-move-transition/releases/download/3.2.2/move-transition-3.2.2-windows-programdata.zip",
+        "sha256": "7bcb01784ee568a6d94f5687a641dccd2a1553476446bb19a3f76fab1a55292a",
+        "size": 1709414
+      },
+      "diskNames": [
+        "move-transition"
+      ]
+    },
+    {
+      "id": "advanced-scene-switcher",
+      "name": "Advanced Scene Switcher",
+      "description": "Automatiza cambios de escena según ventana activa, audio, hora y muchas condiciones más.",
+      "repo": "WarmUpTill/SceneSwitcher",
+      "homepage": "https://github.com/WarmUpTill/SceneSwitcher",
+      "version": "1.37.2",
+      "publishedAt": "2026-11-01T18:29:40Z",
+      "minObs": "31.0.0",
+      "minObsVerified": false,
+      "mac": {
+        "asset": "advanced-scene-switcher-1.37.2-macos-universal.pkg",
+        "url": "https://github.com/WarmUpTill/SceneSwitcher/releases/download/1.37.2/advanced-scene-switcher-1.37.2-macos-universal.pkg",
+        "sha256": "73e9b636b96ee21891fc7d25e2cec43a651e26bc61958b255c81fb1c1169ad10",
+        "size": 106379099
+      },
+      "win": {
+        "asset": "advanced-scene-switcher-1.37.2-windows-x64.zip",
+        "url": "https://github.com/WarmUpTill/SceneSwitcher/releases/download/1.37.2/advanced-scene-switcher-1.37.2-windows-x64.zip",
+        "sha256": "6cac51299d1367a80d00509ac7ad3c1fa12f4807883c0e01db7568aa98a3f28d",
+        "size": 161163416
+      },
+      "diskNames": [
+        "advanced-scene-switcher"
+      ]
+    },
+    {
+      "id": "source-record",
+      "name": "Source Record",
+      "description": "Graba una fuente o escena concreta por separado (por ejemplo, sólo la cámara).",
+      "repo": "exeldro/obs-source-record",
+      "homepage": "https://github.com/exeldro/obs-source-record",
+      "version": "0.5.0",
+      "publishedAt": "2026-11-07T10:00:57Z",
+      "minObs": "31.0.0",
+      "minObsVerified": false,
+      "mac": {
+        "asset": "source-record-0.5.0-macos-universal.pkg",
+        "url": "https://github.com/exeldro/obs-source-record/releases/download/0.5.0/source-record-0.5.0-macos-universal.pkg",
+        "sha256": "d2d1451024bf8efad51c454a2c57d84730f9502a9ad8e3f829092ae751d65268",
+        "size": 71768
+      },
+      "win": {
+        "asset": "source-record-0.5.0-windows-OBS33.zip",
+        "url": "https://github.com/exeldro/obs-source-record/releases/download/0.5.0/source-record-0.5.0-windows-OBS33.zip",
+        "sha256": "76dace28442d8cbcd41635b2f9833ae26d16ee4886e49875728ae364f8436443",
+        "size": 198220
+      },
+      "diskNames": [
+        "source-record"
+      ]
+    },
+    {
+      "id": "source-clone",
+      "name": "Source Clone",
+      "description": "Duplica una fuente para usarla con filtros distintos sin capturarla dos veces.",
+      "repo": "exeldro/obs-source-clone",
+      "homepage": "https://github.com/exeldro/obs-source-clone",
+      "version": "0.2.3",
+      "publishedAt": "2026-03-13T11:18:09Z",
+      "minObs": "31.0.0",
+      "minObsVerified": false,
+      "mac": {
+        "asset": "source-clone-0.2.3-macos-universal.pkg",
+        "url": "https://github.com/exeldro/obs-source-clone/releases/download/0.2.3/source-clone-0.2.3-macos-universal.pkg",
+        "sha256": "0ba28bf57a2d4b95d9e7b60482e01417912a95a911d472ae8fdacb39d21c589e",
+        "size": 500316
+      },
+      "win": {
+        "asset": "source-clone-0.2.3-windows-programdata.zip",
+        "url": "https://github.com/exeldro/obs-source-clone/releases/download/0.2.3/source-clone-0.2.3-windows-programdata.zip",
+        "sha256": "dfdff1f49e41d99728240ad41445100a67098031878827365f5f462e4b86314a",
+        "size": 786651
+      },
+      "diskNames": [
+        "source-clone"
+      ]
+    },
+    {
+      "id": "shaderfilter",
+      "name": "Shader Filter",
+      "description": "Efectos visuales por shader: bordes, brillos, viñetas, distorsiones.",
+      "repo": "exeldro/obs-shaderfilter",
+      "homepage": "https://github.com/exeldro/obs-shaderfilter",
+      "version": "2.6.1",
+      "publishedAt": "2026-10-24T19:08:51Z",
+      "minObs": "31.0.0",
+      "minObsVerified": false,
+      "mac": {
+        "asset": "obs-shaderfilter-2.6.1-macos-universal.pkg",
+        "url": "https://github.com/exeldro/obs-shaderfilter/releases/download/2.6.1/obs-shaderfilter-2.6.1-macos-universal.pkg",
+        "sha256": "bf47067b82b9d1815978485df620bcc150543c5284da119fe6115576619881f8",
+        "size": 4374091
+      },
+      "win": {
+        "asset": "obs-shaderfilter-2.6.1-windows.zip",
+        "url": "https://github.com/exeldro/obs-shaderfilter/releases/download/2.6.1/obs-shaderfilter-2.6.1-windows.zip",
+        "sha256": "bdb5af0c8d6afb9b488a0dd4235a26786c221fb01d9082786e51aceb0deae37d",
+        "size": 4795506
+      },
+      "diskNames": [
+        "obs-shaderfilter"
+      ]
+    },
+    {
+      "id": "composite-blur",
+      "name": "Composite Blur",
+      "description": "Desenfoques de calidad (gaussiano, de movimiento, por máscara) para fondos y transiciones.",
+      "repo": "FiniteSingularity/obs-composite-blur",
+      "homepage": "https://github.com/FiniteSingularity/obs-composite-blur",
+      "version": "1.6.1",
+      "publishedAt": "2026-10-24T13:47:35Z",
+      "minObs": "31.0.0",
+      "minObsVerified": false,
+      "mac": {
+        "asset": "obs-composite-blur-1.6.1-macos-universal.pkg",
+        "url": "https://github.com/FiniteSingularity/obs-composite-blur/releases/download/v1.6.1/obs-composite-blur-1.6.1-macos-universal.pkg",
+        "sha256": "8f9a9ed54a8718fd60888837518b8916cd391c65e0335cfff9bef9daa462c7a3",
+        "size": 640474
+      },
+      "win": {
+        "asset": "obs-composite-blur-1.6.1-windows-x64.zip",
+        "url": "https://github.com/FiniteSingularity/obs-composite-blur/releases/download/v1.6.1/obs-composite-blur-1.6.1-windows-x64.zip",
+        "sha256": "65dfa54db99cfb04df669223455831497649a4ac7c1f534f8b2474e1716969b6",
+        "size": 258635
+      },
+      "diskNames": [
+        "obs-composite-blur"
+      ]
+    },
+    {
+      "id": "vertical-canvas",
+      "name": "Vertical Canvas (Aitum)",
+      "description": "Un segundo lienzo vertical para TikTok, Shorts y Reels a la vez que el horizontal.",
+      "repo": "Aitum/obs-vertical-canvas",
+      "homepage": "https://github.com/Aitum/obs-vertical-canvas",
+      "version": "1.6.9",
+      "publishedAt": "2026-12-08T14:20:09Z",
+      "minObs": "31.0.0",
+      "minObsVerified": false,
+      "mac": {
+        "asset": "vertical-canvas-macos-universal.pkg",
+        "url": "https://github.com/Aitum/obs-vertical-canvas/releases/download/1.6.9/vertical-canvas-macos-universal.pkg",
+        "sha256": "07bcbc58749ef27c2251fce97ef4b028b3f0faadf59f4a614abdca151d64fd16",
+        "size": 6595099
+      },
+      "win": {
+        "asset": "vertical-canvas-windows-OBS33.zip",
+        "url": "https://github.com/Aitum/obs-vertical-canvas/releases/download/1.6.9/vertical-canvas-windows-OBS33.zip",
+        "sha256": "003648a8ca2eba694950367149f10a16e9dced45f1d7bd335e325c117b8f7a08",
+        "size": 2757336
+      },
+      "diskNames": [
+        "vertical-canvas"
+      ]
+    },
+    {
+      "id": "multi-rtmp",
+      "name": "Multiple RTMP Outputs",
+      "description": "Emite a varias plataformas a la vez desde un mismo OBS.",
+      "repo": "sorayuki/obs-multi-rtmp",
+      "homepage": "https://github.com/sorayuki/obs-multi-rtmp",
+      "version": "0.7.4.5",
+      "publishedAt": "2026-10-25T12:56:43Z",
+      "minObs": "31.0.0",
+      "minObsVerified": false,
+      "mac": {
+        "asset": "obs-multi-rtmp-0.7.4.5-macos-universal.pkg",
+        "url": "https://github.com/sorayuki/obs-multi-rtmp/releases/download/0.7.4.5/obs-multi-rtmp-0.7.4.5-macos-universal.pkg",
+        "sha256": "fe4424e2a5e449df7060a29ae3865bb0ffc0b50a69852e74e069434d60d13e9b",
+        "size": 4581848
+      },
+      "win": {
+        "asset": "obs-multi-rtmp-0.7.4.5-windows-x64.zip",
+        "url": "https://github.com/sorayuki/obs-multi-rtmp/releases/download/0.7.4.5/obs-multi-rtmp-0.7.4.5-windows-x64.zip",
+        "sha256": "5ddff9bedf9cf09534db6157a5c01f5eb0115ada042ad0c3fefb7ddc1e9af801",
+        "size": 2349918
+      },
+      "diskNames": [
+        "obs-multi-rtmp"
+      ]
+    },
+    {
+      "id": "background-removal",
+      "name": "Background Removal",
+      "description": "Quita o desenfoca el fondo de la webcam sin pantalla verde (usa IA local).",
+      "repo": "royshil/obs-backgroundremoval",
+      "homepage": "https://github.com/royshil/obs-backgroundremoval",
+      "version": "1.4.1",
+      "publishedAt": "2026-07-26T07:35:21Z",
+      "minObs": "31.0.0",
+      "minObsVerified": false,
+      "mac": {
+        "asset": "obs-backgroundremoval-1.4.1-macos-universal.pkg",
+        "url": "https://github.com/royshil/obs-backgroundremoval/releases/download/1.4.1/obs-backgroundremoval-1.4.1-macos-universal.pkg",
+        "sha256": "62457287fac42a6fcf4d2f90fa8a52219ef9f7264e3029d663061f690d0776ea",
+        "size": 53618329
+      },
+      "win": {
+        "asset": "obs-backgroundremoval-1.4.1-windows-x64.zip",
+        "url": "https://github.com/royshil/obs-backgroundremoval/releases/download/1.4.1/obs-backgroundremoval-1.4.1-windows-x64.zip",
+        "sha256": "7f9c0118c348111bf384c71e23fd056fd26e999bce90132d91db3017c6fa1b94",
+        "size": 49813325
+      },
+      "diskNames": [
+        "obs-backgroundremoval"
+      ]
+    }
+  ]
+}
