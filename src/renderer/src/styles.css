@@ -1894,3 +1894,17 @@ code {
 .ed-item-stickers {
   background: linear-gradient(180deg, #ff7ad9, #c24bb0);
 }
+
+/* ---- Auto-editar (fase 7) */
+.ed-auto {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 12px;
+  border: 1px solid rgba(124, 92, 255, 0.35);
+  border-radius: 12px;
+  background: rgba(124, 92, 255, 0.08);
+}
+.ed-auto p {
+  margin: 0;
+}

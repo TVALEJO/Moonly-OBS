@@ -225,6 +225,14 @@ function registerIpc(c: CompanionCore): void {
     editorWhisperInstall: () => c.editor.whisper.install().then(() => null),
     editorWhisperDetect: () => c.editor.whisper.detect().then(() => null),
     editorDetectCamera: (id: unknown) => c.editor.detectCamera(str(id, 'proyecto', 16)),
+    editorAutoEditRules: async () => c.editor.autoEditRules(),
+    editorAutoEditLoudness: (id: unknown) => c.editor.timelineLoudness(str(id, 'proyecto', 16)),
+    editorOpenAutoEditRules: async () => {
+      const f = c.editor.autoEditRulesFile()
+      const err = await shell.openPath(f)
+      if (err) shell.showItemInFolder(f)
+    },
+    editorResetAutoEditRules: async () => c.editor.resetAutoEditRules(),
     editorVisionInstall: () => c.editor.whisper.installOpencv().then(() => null),
     editorBatchExport: (ids: unknown, presets: unknown) => {
       if (!Array.isArray(ids) || !Array.isArray(presets) || ids.length > 100 || presets.length > 3) throw new AppError('INVALID_INPUT', 'lote')

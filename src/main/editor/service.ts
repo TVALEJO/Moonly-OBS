@@ -23,6 +23,7 @@ import { addKeywordScores, DEFAULT_KEYWORDS, DEFAULT_MOMENT_OPTIONS, findMoments
 import { constants as osConstants, setPriority } from 'node:os'
 import { CAPTION_FONTS, CAPTION_FONT_IDS, type CaptionFontId } from '../../shared/editor/captions'
 import { timelineDuration } from '../../shared/editor/model'
+import { DEFAULT_AUTOEDIT_RULES, RulesError, validateAutoEditRules, type AutoEditRules, type Loudness } from '../../shared/editor/autoedit'
 import { WHISPER_MODELS, WhisperManager, type TranscribeResult, type WhisperModel, type WhisperState } from './whisper'
 
 export interface RenderJob {
@@ -558,6 +559,54 @@ export class EditorService extends EventEmitter {
     }
   }
 
+  // ---------------------------------------------------------------- auto-editar
+
+  /** Archivo de reglas de "Auto-editar" (se crea con las de serie la primera vez). */
+  autoEditRulesFile(): string {
+    const f = join(this.d.rootDir, 'autoedit-rules.json')
+    if (!existsSync(f)) writeFileSync(f, JSON.stringify(DEFAULT_AUTOEDIT_RULES, null, 2) + '\n')
+    return f
+  }
+
+  /** Lee y valida las reglas; si el JSON tiene un error, usa las de serie y explica cuál. */
+  autoEditRules(): { rules: AutoEditRules; warning: string | null } {
+    const f = this.autoEditRulesFile()
+    try {
+      return { rules: validateAutoEditRules(JSON.parse(readFileSync(f, 'utf8'))), warning: null }
+    } catch (e) {
+      const why = e instanceof RulesError ? e.message : e instanceof SyntaxError ? `JSON no válido (${e.message})` : 'no se pudo leer'
+      this.d.log.warn('Reglas de auto-edición no válidas', { e: String(e) })
+      return { rules: DEFAULT_AUTOEDIT_RULES, warning: `Las reglas de autoedit-rules.json tienen un error: ${why}. Uso las de serie.` }
+    }
+  }
+
+  /** Vuelve a dejar las reglas de serie. */
+  resetAutoEditRules(): void {
+    writeFileSync(join(this.d.rootDir, 'autoedit-rules.json'), JSON.stringify(DEFAULT_AUTOEDIT_RULES, null, 2) + '\n')
+  }
+
+  /** Volumen (dBFS por ventana de 250 ms) del audio ya montado en la línea de tiempo. */
+  async timelineLoudness(id: string): Promise<Loudness> {
+    await this.ensureLocated()
+    const p = this.readProject(id)
+    const windowMs = 250
+    const total = timelineDuration(p)
+    if (!p.source.hasAudio) return { windowMs, db: [] }
+    const source = this.checkClip(p.source.clip)
+    const work = join(this.d.rootDir, 'jobs', `${id}-loud-${Date.now()}`)
+    mkdirSync(work, { recursive: true })
+    try {
+      await this.spawnFfmpeg(`loud:${id}`, transcribeAudioArgs(p, source, 'audio.wav'), work, total, () => undefined)
+      const pcm = wavData(readFileSync(join(work, 'audio.wav')))
+      const meter = new LoudnessMeter((16000 * windowMs) / 1000)
+      meter.push(pcm)
+      meter.flush()
+      return { windowMs, db: meter.db.map((v) => Math.round(v * 10) / 10) }
+    } finally {
+      rmSync(work, { recursive: true, force: true })
+    }
+  }
+
   cancelTranscribe(): void {
     this.asrCanceled = true
     for (const [k, p] of this.procs) if (k.startsWith('asr:')) p.kill('SIGKILL')
@@ -937,4 +986,17 @@ export class EditorService extends EventEmitter {
 
 function summary(p: EditorProject): ProjectSummary {
   return { id: p.id, name: p.name, clip: p.source.clip, updatedAt: p.updatedAt, durationMs: p.tracks.video.reduce((a, s) => a + s.durationMs, 0) }
+}
+
+/** Datos PCM del bloque "data" de un WAV (ffmpeg puede añadir un bloque LIST antes). */
+export function wavData(b: Buffer): Buffer {
+  if (b.length < 12 || b.toString('ascii', 0, 4) !== 'RIFF' || b.toString('ascii', 8, 12) !== 'WAVE') throw new AppError('EDITOR_MEDIA', 'wav')
+  let o = 12
+  while (o + 8 <= b.length) {
+    const id = b.toString('ascii', o, o + 4)
+    const size = b.readUInt32LE(o + 4)
+    if (id === 'data') return b.subarray(o + 8, Math.min(b.length, o + 8 + size))
+    o += 8 + size + (size & 1)
+  }
+  throw new AppError('EDITOR_MEDIA', 'wav sin datos')
 }

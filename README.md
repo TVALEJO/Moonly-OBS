@@ -130,6 +130,17 @@ Panel *Memes y sonidos* a la izquierda del editor: clic para insertar en el cabe
 
 Limitaciones: los emojis no se dibujan en los textos (usa stickers de imagen); los textos tienen un único estilo (color, tamaño y contorno); el ducking por efectos de sonido no se oye en la vista previa, sólo en el MP4.
 
+#### Auto-editar
+
+Botón **Auto-editar** encima del editor, con intensidad *Poco*, *Normal* o *Mucho*. En un clic:
+
+1. aplica una plantilla (*Cámara circular* si marcaste la cámara; si no, *Desenfoque*);
+2. genera los subtítulos con la palabra activa resaltada (faster-whisper en local, si está instalado; si el proyecto ya tiene subtítulos, los reutiliza);
+3. busca momentos clave: picos de volumen del audio montado (dB por encima de la mediana de unos 10 s) y palabras o frases de la transcripción ("no puede ser", "jajaja", "gg"…);
+4. en cada uno pone efectos y un sonido de la categoría indicada de la biblioteca (por defecto sólo sonidos con licencia *Libre*).
+
+Todo queda como capas normales y se deshace con un solo Cmd/Ctrl+Z. Las reglas son locales, sin IA externa, y están en `autoedit-rules.json` (botón *Reglas (JSON)*; carpeta de datos de la app → `editor`). Si el JSON tiene un error, la app lo explica y usa las reglas de serie. Campos: `plantilla` (`auto`, id/nombre de plantilla o `ninguna`), `subtitulos` (`activar`, `estilo`, `modelo`, `idioma`), `soloLibres`, `volumenSonidos`, `intensidades.{poco,normal,mucho}` (`momentosPorMinuto`, `separacionMinMs`, `umbralDb`, `fuerza`), `picos[]` (`minDb`, `efectos[]` con `tipo` e `intensidad`, `sonido` = categoría) y `palabras[]` (`palabras`, `efectos`, `sonido`).
+
 ### Plugins
 
 El catálogo (`resources/plugins-catalog.json`) se genera con `node scripts/update-catalog.mjs`, que consulta las releases de GitHub y guarda versión, URL y sha256. Solo se descargan archivos de GitHub y se comprueba el sha256 antes de instalar. En Mac se quita la cuarentena de Gatekeeper al plugin instalado. Antes de instalar o actualizar se guarda la versión anterior para poder deshacer. **Cierra OBS** antes de instalar plugins.

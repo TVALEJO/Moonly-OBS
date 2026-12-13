@@ -52,7 +52,7 @@ export function useLibraryInsert(props: { state: AppState; latest: () => EditorP
     if (a) await insert(a, atMs, pos)
   }
 
-  return { insert, insertById, fetchInsert, dialog: consent.dialog, error, clearError: () => setError(null) }
+  return { insert, insertById, fetchInsert, ask: consent.ask, dialog: consent.dialog, error, clearError: () => setError(null) }
 }
 
 export function LibraryPanel(props: {

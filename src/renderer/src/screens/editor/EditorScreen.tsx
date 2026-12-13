@@ -13,6 +13,7 @@ import { CaptionsPanel } from './CaptionsPanel'
 import { MomentsCard } from './MomentsCard'
 import { EffectsPanel } from './EffectsPanel'
 import { BatchCard } from './BatchCard'
+import { AutoEditBar } from './AutoEditBar'
 import { ASSET_DND, LibraryPanel, useLibraryInsert } from './LibraryPanel'
 import { ANIM_LABELS, STICKER_ANIMS, type StickerAnim, type StickerItem } from '@shared/editor/stickers'
 import { fmtTime, Timeline, type TimelineSel } from './Timeline'
@@ -394,6 +395,20 @@ function Workspace({ state, initial, onClose }: { state: AppState; initial: Edit
         </Button>
       </div>
       <ErrorNote error={saveError} onClose={() => setSaveError(null)} />
+      <AutoEditBar
+        state={state}
+        latest={() => projRef.current}
+        templates={templates}
+        change={change}
+        askConsent={lib.ask}
+        save={async () => {
+          const cur = projRef.current
+          const r = await window.companion.editorSave(cur)
+          if (r.ok) savedRef.current = cur
+          else setSaveError(r.error)
+          return r.ok
+        }}
+      />
 
       <div className="ed-main">
         <div className="ed-col">

@@ -14,6 +14,7 @@
 - [x] **Editor, Fase 4:** detección de cámara con OpenCV, efectos (zoom, flash, vibración), ducking de la música, exportación por lotes con presets.
 - [x] **Mejora 2, Fase 5:** biblioteca unificada de memes y sonidos (SQLite, importación con validación, loudnorm, WebM con alfa, packs, enlace con anti-SSRF, Freesound/GIPHY opcionales).
 - [x] **Mejora 2, Fase 6:** memes y sonidos en el editor (panel, teclas 1–9, stickers animados, fundidos, velocidad, congelar, cámara lenta, speed ramp, glitch/viñeta/desenfoque, combos Fail/Épico, limitador y ducking por efectos).
+- [x] **Mejora 2, Fase 7:** Auto-editar (plantilla + subtítulos con palabra activa + efectos/sonidos en momentos clave), intensidad Poco/Normal/Mucho, reglas en `autoedit-rules.json`.
 
 ## Verificado en este entorno
 
@@ -127,3 +128,11 @@
 **Sin verificar:** arrastrar desde el panel con el ratón real (probado por código, el soltar usa `dataTransfer`); Windows.
 
 **Limitaciones:** emojis en textos no (usa stickers); un estilo de texto; el ducking por efectos sólo se oye al exportar; el glitch de la vista previa no imita el ruido.
+
+## Mejora 2, Fase 7: Auto-editar
+
+**Verificado:** reglas (de serie válidas, errores explicados, valores limitados), momentos por picos y por palabras/frases, Poco < Normal < Mucho con separación mínima, aplicación como capas válidas (plantilla, subtítulos en modo palabra activa, efectos, sonidos alternados), y con ffmpeg real el golpe de un clip se encuentra a ±0,4 s. En la app (CDP): botón, intensidad y resumen.
+
+**Nota:** el texto de la especificación de esta fase llegó cortado tras "Reglas locales, sin IA externa, y editables en un JSON"; el resto se ha decidido aquí (ver DECISIONES #61).
+
+**Sin verificar:** con voz real y faster-whisper dentro de la app (la transcripción en sí ya se probó en la fase 2 del editor).
