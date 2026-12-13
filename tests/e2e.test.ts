@@ -16,12 +16,16 @@ const crypto: CryptoBackend = {
   decryptString: (b) => Buffer.from(b).reverse().toString()
 }
 
-function makeCore(role: 'game' | 'broadcast', ports: { peer: number; udp: number }) {
-  const dir = mkdtempSync(join(tmpdir(), `oc-e2e-${role}-`))
-  writeFileSync(
-    join(dir, 'settings.json'),
-    JSON.stringify({ ...defaultSettings(), role, deviceName: role === 'game' ? 'PC-JUEGO' : 'MAC', peerPort: ports.peer, udpTestPort: ports.udp })
-  )
+const dirs: Record<string, string> = {}
+
+/** Con `reuse`, arranca otra vez sobre los mismos datos (como al abrir la app al día siguiente). */
+function makeCore(role: 'game' | 'broadcast', ports: { peer: number; udp: number }, reuse = false) {
+  const dir = reuse ? dirs[role]! : (dirs[role] = mkdtempSync(join(tmpdir(), `oc-e2e-${role}-`)))
+  if (!reuse)
+    writeFileSync(
+      join(dir, 'settings.json'),
+      JSON.stringify({ ...defaultSettings(), role, deviceName: role === 'game' ? 'PC-JUEGO' : 'MAC', peerPort: ports.peer, udpTestPort: ports.udp })
+    )
   return new CompanionCore({
     userDataDir: dir,
     appVersion: '0.1.0-test',
@@ -131,6 +135,25 @@ describe('E2E: PC de juego ↔ PC de emisión (OBS falsos, red real por loopback
     expect(r.headline.length).toBeGreaterThan(10)
     expect(r.recommendations.length).toBeGreaterThan(0)
     expect(mac.getState().netTest.result?.finishedAt).toBe(r.finishedAt)
+  }, 30_000)
+
+  it('al reiniciar las dos apps siguen emparejadas (sin código) y conservan los ajustes', async () => {
+    await game.stop()
+    await mac.stop()
+    game = makeCore('game', ports, true)
+    mac = makeCore('broadcast', ports, true)
+    await game.start()
+    await mac.start()
+    // Nada de volver a emparejar: los datos y la clave (cifrada) siguen ahí.
+    expect(mac.getState().settings.pairedPeer?.name).toBe('PC-JUEGO')
+    expect(game.getState().settings.pairedPeer?.name).toBe('MAC')
+    expect(mac.getState().settings).toMatchObject({ transport: 'srt', linkQuality: '720p60', srtBitrateKbps: 20000, srtLatencyMs: 150 })
+    await game.obs.connect(`ws://127.0.0.1:${obsGame.port}`, 'pw-game')
+    await mac.obs.connect(`ws://127.0.0.1:${obsMac.port}`, 'pw-mac')
+    // La Mac vuelve a hablar con la PC de juego sola (sondeo periódico).
+    for (let i = 0; i < 40 && !mac.getState().peer.reachable; i++) await new Promise((r) => setTimeout(r, 250))
+    expect(mac.getState().peer.reachable).toBe(true)
+    expect(mac.getState().peer.status?.name).toBe('PC-JUEGO')
   }, 30_000)
 
   it('si la PC de juego no tiene DistroAV, error claro', async () => {
