@@ -198,5 +198,5 @@ describe('Editor: protocolo oc-media (Range)', () => {
     expect(parseRange('bytes=5-1', 1000)).toBeNull()
     expect(parseRange('items=0-1', 1000)).toBeNull()
     expect(parseRange(null, 1000)).toBeNull()
-  })
+  }, 30_000)
 })

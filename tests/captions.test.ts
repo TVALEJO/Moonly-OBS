@@ -138,7 +138,8 @@ describe('Subtítulos: escape de rutas en el grafo', () => {
 describe.skipIf(!ffmpeg)('Subtítulos: libass real coincide con la vista previa', () => {
   const work = mkdtempSync(join(tmpdir(), 'oc-caps-'))
   // Carpeta de fuentes con todo lo que hay que escapar: espacios, tildes, comilla, coma, corchetes, ';' y ':'.
-  const fontsDir = join(work, "Fuentes ñandú 'x' [1], a;b: C")
+  // ":" no se puede usar en un nombre de carpeta de Windows (allí los dos puntos los pone la unidad, "C:").
+  const fontsDir = join(work, process.platform === 'win32' ? "Fuentes ñandú 'x' [1], a;b C" : "Fuentes ñandú 'x' [1], a;b: C")
   mkdirSync(fontsDir, { recursive: true })
   for (const id of CAPTION_FONT_IDS) copyFileSync(join(FONTS_DIR, CAPTION_FONTS[id].file), join(fontsDir, CAPTION_FONTS[id].file))
 

@@ -32,7 +32,7 @@ describe('Fases 2–4 contra un OBS falso (obs-websocket v5 real por loopback)',
     mkdirSync(join(dir, 'Desktop'))
     mkdirSync(join(dir, 'Videos'))
     // Configuración de OBS mínima para que la copia automática funcione.
-    const cfgDir = process.platform === 'darwin' ? join(dir, 'Library', 'Application Support', 'obs-studio') : join(dir, '.config', 'obs-studio')
+    const cfgDir = process.platform === 'darwin' ? join(dir, 'Library', 'Application Support', 'obs-studio') : process.platform === 'win32' ? join(dir, 'AppData', 'Roaming', 'obs-studio') : join(dir, '.config', 'obs-studio')
     mkdirSync(join(cfgDir, 'basic', 'scenes'), { recursive: true })
     writeFileSync(join(cfgDir, 'global.ini'), '[General]')
     writeFileSync(join(dir, 'settings.json'), JSON.stringify({ ...defaultSettings(), role: 'broadcast', deviceName: 'MAC' }))

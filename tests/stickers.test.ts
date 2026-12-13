@@ -164,7 +164,9 @@ function dur(file: string): number {
   return Number(execFileSync(ffmpeg!.replace(/ffmpeg$/, 'ffprobe'), ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file]).toString())
 }
 
+// Sin ffmpeg (p. ej. en CI) ni siquiera se prepara nada: vitest ejecuta el cuerpo del describe aunque se salte.
 describe.runIf(!!ffmpeg)('Render real (ffmpeg)', () => {
+  if (!ffmpeg) return
   const dir = mkdtempSync(join(tmpdir(), 'oc-st-'))
   const src = join(dir, 'src.mp4')
   // Fondo gris uniforme 1080×1920 con un contador (para ver congelados) y un tono de 440 Hz.

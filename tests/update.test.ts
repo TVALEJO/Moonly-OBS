@@ -94,7 +94,8 @@ describe('Extracción segura', () => {
     const d = join(root, 'dst')
     expect(() => extractSafe([{ name: 'App.app/l', data: Buffer.alloc(0), link: '../../../etc' }], d)).toThrow(/enlace peligroso/)
     expect(() => extractSafe([{ name: 'App.app/l', data: Buffer.alloc(0), link: '/etc/passwd' }], d)).toThrow(/enlace peligroso/)
-    // Un enlace bueno hacia dentro, y después nadie escribe a través de él.
+    // Un enlace bueno hacia dentro, y después nadie escribe a través de él (en Windows crear enlaces pide permisos especiales).
+    if (process.platform === 'win32') return
     extractSafe([{ name: 'App.app/Versions/A/f', data: Buffer.from('1') }, { name: 'App.app/Versions/Current', data: Buffer.alloc(0), link: 'A' }], d)
     expect(readlinkSync(join(d, 'App.app/Versions/Current'))).toBe('A')
     expect(() => extractSafe([{ name: 'App.app/Versions/Current/g', data: Buffer.from('2') }], d)).toThrow(/a través de un enlace/)
