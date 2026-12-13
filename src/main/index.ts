@@ -22,6 +22,7 @@ import type { HelpTopic } from '@shared/state'
 const HELP_URLS: Record<HelpTopic, string> = {
   twitchKey: STREAM_KEY_HELP.twitch.url!,
   youtubeKey: 'https://studio.youtube.com',
+  kickKey: STREAM_KEY_HELP.kick.url!,
   googleConsole: 'https://console.cloud.google.com/apis/credentials',
   ndiRuntime: 'https://ndi.video/tools/',
   rclone: 'https://rclone.org/install/',
@@ -31,7 +32,7 @@ const HELP_URLS: Record<HelpTopic, string> = {
   ffmpeg: 'https://ffmpeg.org/download.html'
 }
 
-const PLATFORMS = ['twitch', 'youtube', 'custom_rtmp', 'custom_srt']
+const PLATFORMS = ['twitch', 'youtube', 'kick', 'custom_rtmp', 'custom_srt']
 const GOALS = ['stream', 'record']
 const QUALITIES = ['alta', 'media', 'baja']
 function oneOf<T extends string>(v: unknown, list: string[], what: string): T {

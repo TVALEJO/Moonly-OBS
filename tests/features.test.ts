@@ -201,3 +201,18 @@ describe('Fase 4: copias de seguridad', () => {
     expect(readdirSync(out).length).toBe(2)
   })
 })
+
+describe('Kick', () => {
+  it('servicio personalizado con la URL del panel y como mucho 8000 kbps', () => {
+    for (const q of ['alta', 'media', 'baja'] as const) {
+      const p = buildPreset({ goal: 'stream', quality: q, platform: 'kick', encoder: 'nvenc', replaySeconds: 30, recordDir: '/v' })
+      expect(p.summary.videoKbps!).toBeLessThanOrEqual(8000)
+      expect(p.summary.width).toBeLessThanOrEqual(1920)
+      expect(p.summary.fps).toBeLessThanOrEqual(60)
+    }
+    expect(buildPreset({ goal: 'stream', quality: 'alta', platform: 'kick', encoder: 'x264', replaySeconds: 30, recordDir: '/v' }).summary.notes.join(' ')).toMatch(/8000 kbps/)
+    const url = 'rtmps://fa723fc1b171.global-contribute.live-video.net/app'
+    expect(streamServiceRequest('kick', 'sk_us-west-2_abc', url).requestData).toEqual({ streamServiceType: 'rtmp_custom', streamServiceSettings: { server: url, key: 'sk_us-west-2_abc', use_auth: false } })
+    expect(() => streamServiceRequest('kick', 'k', null)).toThrow()
+  })
+})

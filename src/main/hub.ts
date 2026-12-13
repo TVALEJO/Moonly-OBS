@@ -16,6 +16,7 @@ import type {
   TransitionChoice,
   UploadItem
 } from '@shared/features'
+import { NEEDS_SERVER } from '@shared/features'
 import type { HwEncoder } from '@shared/types'
 import catalogJson from '../../resources/plugins-catalog.json'
 import { GoogleAccountStore } from './cloud/account'
@@ -81,7 +82,7 @@ export interface HubDeps {
   role: () => 'game' | 'broadcast' | null
 }
 
-const PLATFORMS: Platform[] = ['twitch', 'youtube', 'custom_rtmp', 'custom_srt']
+const PLATFORMS: Platform[] = ['twitch', 'youtube', 'kick', 'custom_rtmp', 'custom_srt']
 const VIDEO_EXT = new Set(['.mp4', '.mov', '.webm', '.mkv'])
 
 export class FeatureHub {
@@ -194,12 +195,14 @@ export class FeatureHub {
     const k = key.trim()
     if (k.length > 512 || /\s/.test(k)) throw new AppError('INVALID_INPUT', 'clave', 'La clave no puede tener espacios ni saltos de línea.')
     if (!k && platform !== 'custom_srt') throw new AppError('INVALID_INPUT', 'clave vacía', 'Pega la clave de emisión.')
+    if (platform === 'kick' && (!server || !isValidStreamUrl(server) || !/^rtmps?:\/\//i.test(server)))
+      throw new AppError('INVALID_INPUT', 'servidor kick', 'Pega la URL del servidor de Kick (empieza por rtmps://). Está en Canal → Stream URL and Key.')
     if (platform.startsWith('custom')) {
       if (!server || !isValidStreamUrl(server)) throw new AppError('INVALID_INPUT', 'servidor', 'La URL del servidor no es válida (debe empezar por rtmp://, rtmps:// o srt://).')
       if (platform === 'custom_srt' && !/^srt:\/\//i.test(server)) throw new AppError('INVALID_INPUT', 'srt', 'Para SRT la URL debe empezar por srt://')
     }
     this.d.secrets.set(secretNameForKey(platform), k)
-    this.d.settings.update({ streamTarget: { platform, server: platform.startsWith('custom') ? server : null } })
+    this.d.settings.update({ streamTarget: { platform, server: NEEDS_SERVER.includes(platform) ? server : null } })
     this.set({ streamKeys: this.keyFlags() })
   }
 
@@ -245,7 +248,10 @@ export class FeatureHub {
     if (goal === 'stream' && platform) {
       const key = this.d.secrets.get(secretNameForKey(platform))
       if (key === null) throw new AppError('STREAM_KEY_MISSING')
-      await obs.run([streamServiceRequest(platform, key, this.d.settings.get().streamTarget?.server ?? null)])
+      const t = this.d.settings.get().streamTarget
+      const server = t?.platform === platform ? t.server : null
+      if (NEEDS_SERVER.includes(platform) && !server) throw new AppError('INVALID_INPUT', 'sin servidor', 'Falta la URL del servidor: vuelve a guardar la clave de emisión con su URL.')
+      await obs.run([streamServiceRequest(platform, key, server)])
     }
     const s = this.d.settings.get()
     if (s.rememberChoice) this.d.settings.update({ lastGoal: goal, lastQuality: quality, ...(platform ? { streamTarget: { platform, server: s.streamTarget?.platform === platform ? s.streamTarget.server : null } } : {}) })

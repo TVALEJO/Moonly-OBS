@@ -71,7 +71,7 @@ export function sanitizeSettings(raw: unknown, base = defaultSettings()): AppSet
   if (r.lastGoal === 'stream' || r.lastGoal === 'record' || r.lastGoal === null) s.lastGoal = r.lastGoal
   if (r.lastQuality === 'alta' || r.lastQuality === 'media' || r.lastQuality === 'baja' || r.lastQuality === null) s.lastQuality = r.lastQuality
   if (r.streamTarget === null) s.streamTarget = null
-  else if (r.streamTarget && ['twitch', 'youtube', 'custom_rtmp', 'custom_srt'].includes(r.streamTarget.platform)) {
+  else if (r.streamTarget && ['twitch', 'youtube', 'kick', 'custom_rtmp', 'custom_srt'].includes(r.streamTarget.platform)) {
     const server = typeof r.streamTarget.server === 'string' && isValidStreamUrl(r.streamTarget.server) ? r.streamTarget.server : null
     s.streamTarget = { platform: r.streamTarget.platform, server }
   }

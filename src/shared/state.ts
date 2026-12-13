@@ -166,7 +166,7 @@ export interface CompanionApi {
   pathForFile(f: File): string
 }
 
-export type HelpTopic = 'twitchKey' | 'youtubeKey' | 'googleConsole' | 'ndiRuntime' | 'rclone' | 'youtubeQuota' | 'ffmpeg' | 'python' | 'whisperGpu'
+export type HelpTopic = 'twitchKey' | 'youtubeKey' | 'kickKey' | 'googleConsole' | 'ndiRuntime' | 'rclone' | 'youtubeQuota' | 'ffmpeg' | 'python' | 'whisperGpu'
 
 export type IpcRes<T> = { ok: true; data: T } | { ok: false; error: SerializedError }
 

@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import type { Goal, Platform, PresetSummary, Quality } from '@shared/features'
+import { NEEDS_SERVER } from '@shared/features'
 import type { AppState } from '@shared/state'
 import { Button, Card, Choice, ErrorNote, Modal, Pill, Segmented, Stat, Switch } from '../components/ui'
 import { encoderLabel } from '../format'
 import { useAction } from '../store'
 
 const PLATFORM_OPTS: { value: Platform; label: string }[] = [
+  { value: 'kick', label: 'Kick' },
   { value: 'twitch', label: 'Twitch' },
   { value: 'youtube', label: 'YouTube' },
   { value: 'custom_rtmp', label: 'RTMP propio' },
@@ -22,7 +24,7 @@ export function WizardScreen({ state }: { state: AppState }) {
   const s = state.settings
   const [goal, setGoal] = useState<Goal | null>(s.rememberChoice ? s.lastGoal : null)
   const [quality, setQuality] = useState<Quality>(s.rememberChoice && s.lastQuality ? s.lastQuality : 'media')
-  const [platform, setPlatform] = useState<Platform>(s.streamTarget?.platform ?? 'twitch')
+  const [platform, setPlatform] = useState<Platform>(s.streamTarget?.platform ?? 'kick')
   const [keyOpen, setKeyOpen] = useState(false)
   const [summary, setSummary] = useState<PresetSummary | null>(null)
   const preview = useAction(window.companion.previewPreset)
@@ -42,7 +44,7 @@ export function WizardScreen({ state }: { state: AppState }) {
     <div className="grid">
       <Card title="¿Qué quieres hacer?" icon="wand" step={1} wide>
         <div className="choice-grid">
-          <Choice icon="broadcast" title="Transmitir" text="En directo en Twitch, YouTube o tu servidor." selected={goal === 'stream'} onClick={() => setGoal('stream')} />
+          <Choice icon="broadcast" title="Transmitir" text="En directo en Kick, Twitch, YouTube o tu servidor." selected={goal === 'stream'} onClick={() => setGoal('stream')} />
           <Choice icon="record" title="Grabar" text="Guardar la partida en tu equipo, sin emitir." selected={goal === 'record'} onClick={() => setGoal('record')} />
         </div>
       </Card>
@@ -120,7 +122,7 @@ function StreamKeyModal({ state, platform, onClose }: { state: AppState; platfor
   const [server, setServer] = useState(state.settings.streamTarget?.platform === platform ? (state.settings.streamTarget.server ?? '') : '')
   const save = useAction(window.companion.saveStreamKey)
   const del = useAction(window.companion.deleteStreamKey)
-  const custom = platform === 'custom_rtmp' || platform === 'custom_srt'
+  const custom = NEEDS_SERVER.includes(platform)
   const has = state.features.streamKeys[platform]
   const label = PLATFORM_OPTS.find((p) => p.value === platform)!.label
 
@@ -150,6 +152,14 @@ function StreamKeyModal({ state, platform, onClose }: { state: AppState; platfor
         </>
       }
     >
+      {platform === 'kick' && (
+        <p className="muted">
+          Panel de creador de Kick → Canal → Stream URL and Key. Copia las dos: la URL del servidor (rtmps://…) y la clave.{' '}
+          <button className="link" onClick={() => void window.companion.openHelp('kickKey')}>
+            Abrir el panel de Kick
+          </button>
+        </p>
+      )}
       {platform === 'twitch' && (
         <p className="muted">
           Panel de creador de Twitch → Configuración → Transmisión → Clave principal.{' '}
@@ -169,7 +179,7 @@ function StreamKeyModal({ state, platform, onClose }: { state: AppState; platfor
       {custom && (
         <label className="field">
           <span>URL del servidor</span>
-          <input className="input" value={server} placeholder={platform === 'custom_srt' ? 'srt://servidor:puerto?streamid=…' : 'rtmp://servidor/app'} onChange={(e) => setServer(e.target.value)} spellCheck={false} autoComplete="off" />
+          <input className="input" value={server} placeholder={platform === 'custom_srt' ? 'srt://servidor:puerto?streamid=…' : platform === 'kick' ? 'rtmps://….live-video.net/app' : 'rtmp://servidor/app'} onChange={(e) => setServer(e.target.value)} spellCheck={false} autoComplete="off" />
         </label>
       )}
       <label className="field">

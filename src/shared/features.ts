@@ -2,7 +2,10 @@
 
 export type Goal = 'stream' | 'record'
 export type Quality = 'alta' | 'media' | 'baja'
-export type Platform = 'twitch' | 'youtube' | 'custom_rtmp' | 'custom_srt'
+export type Platform = 'twitch' | 'youtube' | 'kick' | 'custom_rtmp' | 'custom_srt'
+
+/** Plataformas que necesitan la URL del servidor además de la clave. */
+export const NEEDS_SERVER: readonly Platform[] = ['kick', 'custom_rtmp', 'custom_srt']
 
 export interface StreamTarget {
   platform: Platform

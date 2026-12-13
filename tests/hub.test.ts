@@ -113,6 +113,9 @@ describe('Fases 2–4 contra un OBS falso (obs-websocket v5 real por loopback)',
     await expect(core.hub.startSession('stream', 'media', 'twitch')).rejects.toMatchObject({ code: 'STREAM_KEY_MISSING' })
     expect(() => core.hub.saveStreamKey('twitch', 'live_123 456', null)).toThrow()
     core.hub.saveStreamKey('twitch', 'live_123456_secreta', null)
+    // Kick pide también la URL del servidor (rtmps://).
+    expect(() => core.hub.saveStreamKey('kick', 'sk_abc', null)).toThrow(/URL del servidor de Kick/)
+    expect(() => core.hub.saveStreamKey('kick', 'sk_abc', 'srt://x:1')).toThrow(/rtmps/)
     const st = JSON.stringify(core.getState())
     expect(st).not.toContain('live_123456_secreta')
     expect(core.getState().features.streamKeys.twitch).toBe(true)

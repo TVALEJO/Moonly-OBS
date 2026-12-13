@@ -13,6 +13,9 @@ import { SIMPLE_ENCODER_VALUE } from '../roles/transport'
  *    cambiarlo recargamos el perfil (ver core.applyPreset).
  *  - plugins/rtmp-services/data/services.json: Twitch máx. 6000 kbps vídeo / 320 audio, sólo H.264;
  *    "YouTube - RTMPS" máx. 51000 / 160. rtmp-common.c acepta server "auto" para Twitch.
+ *  - Kick no está en services.json; su ayuda (help.kick.com/en/articles/7066931) indica servicio
+ *    "Personalizado" con la URL y la clave de Canal → Stream URL and Key, H.264 CBR 1000–8000 kbps,
+ *    máx. 1920×1080 a 60 fps, fotograma clave 2 s, audio estéreo a 48 kHz.
  *  - YouTube (support.google.com/youtube/answer/2853702): H.264 1080p60 mín. 6 / rec. 17 Mbps,
  *    1080p30 5/14, 720p60 3/8, 720p30 3/8; keyframe 2 s; audio 128 kbps estéreo.
  */
@@ -22,6 +25,7 @@ export const COMPANION_PROFILE = 'OBS Companion'
 export const PLATFORM_LABEL: Record<Platform, string> = {
   twitch: 'Twitch',
   youtube: 'YouTube',
+  kick: 'Kick',
   custom_rtmp: 'Servidor RTMP propio',
   custom_srt: 'Servidor SRT propio'
 }
@@ -48,6 +52,7 @@ const RECORD_VIDEO: Record<Quality, VideoSpec> = {
 const STREAM_KBPS: Record<Platform, Record<Quality, number>> = {
   twitch: { alta: 6000, media: 4500, baja: 3000 },
   youtube: { alta: 12000, media: 6500, baja: 4000 },
+  kick: { alta: 8000, media: 6000, baja: 3500 },
   custom_rtmp: { alta: 8000, media: 5000, baja: 3000 },
   custom_srt: { alta: 8000, media: 5000, baja: 3000 }
 }
@@ -127,6 +132,7 @@ export function buildPreset(input: PresetInput): PresetPlan {
   const notes: string[] = []
   if (encoder === 'x264') notes.push('No detecté encoder por hardware: se usará x264, que carga más la CPU.')
   if (platform === 'twitch' && quality === 'alta') notes.push('Twitch limita a 6000 kbps; 1080p60 puede verse algo blando en juegos muy rápidos.')
+  if (platform === 'kick') notes.push('Kick admite como máximo 8000 kbps, 1080p a 60 fps y sólo H.264; se emite con bitrate constante (CBR).')
   if (platform === 'youtube') notes.push('YouTube recomienda hasta 17 Mbps en 1080p60; usamos 12 Mbps para no saturar subidas domésticas.')
   if (platform?.startsWith('custom')) notes.push('Servidor propio: revisa que tu servidor acepte este bitrate.')
   if (goal === 'record') notes.push(quality === 'alta' ? 'Grabación de alta calidad: los archivos ocupan bastante (varios GB por hora).' : 'Grabación equilibrada entre tamaño y calidad.')
@@ -171,6 +177,9 @@ export function streamServiceRequest(platform: Platform, key: string, server: st
       requestData: { streamServiceType: 'rtmp_common', streamServiceSettings: { service: 'YouTube - RTMPS', server: 'rtmps://a.rtmps.youtube.com:443/live2', key } }
     }
   if (!server) throw new Error('Falta la URL del servidor')
+  // Kick: servicio personalizado con la URL de su panel (rtmps://…/app), según su ayuda oficial.
+  if (platform === 'kick')
+    return { requestType: 'SetStreamServiceSettings', requestData: { streamServiceType: 'rtmp_custom', streamServiceSettings: { server, key, use_auth: false } } }
   // rtmp_custom acepta también srt:// (OBS 29.1+); en SRT la "clave" suele ir en la URL (streamid/passphrase).
   return { requestType: 'SetStreamServiceSettings', requestData: { streamServiceType: 'rtmp_custom', streamServiceSettings: { server, key, use_auth: false } } }
 }
@@ -179,6 +188,7 @@ export function streamServiceRequest(platform: Platform, key: string, server: st
 export const STREAM_KEY_HELP: Record<Platform, { url: string | null; text: string }> = {
   twitch: { url: 'https://dashboard.twitch.tv/settings/stream', text: 'Panel de creador de Twitch → Configuración → Transmisión → Clave de transmisión principal.' },
   youtube: { url: 'https://studio.youtube.com/channel/UC/livestreaming', text: 'YouTube Studio → Emitir en directo → Clave de emisión.' },
+  kick: { url: 'https://dashboard.kick.com/stream', text: 'Panel de creador de Kick → Canal → Stream URL and Key. Copia las dos: la URL del servidor y la clave.' },
   custom_rtmp: { url: null, text: 'Usa la URL rtmp:// o rtmps:// y la clave que te dio tu servidor.' },
   custom_srt: { url: null, text: 'Usa la URL srt:// completa que te dio tu servidor (con streamid si lo pide). La clave puede quedar vacía.' }
 }
