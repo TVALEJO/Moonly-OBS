@@ -3,6 +3,7 @@ import type { SerializedError } from './errors'
 export type Role = 'game' | 'broadcast'
 export type Transport = 'ndi' | 'srt'
 export type LinkType = 'ethernet' | 'wifi' | 'unknown'
+export type Theme = 'dark' | 'light'
 export type HwEncoder = 'nvenc' | 'amd' | 'qsv' | 'apple_h264' | 'x264'
 
 /** Calidad del envío PC→PC (no confundir con la calidad del stream final de la Fase 2). */
@@ -31,6 +32,7 @@ export interface AppSettings {
   pairedPeer: PairedPeer | null
   /** Host manual (si el descubrimiento automático no funciona). */
   manualPeerHost: string | null
+  theme: Theme
 }
 
 export interface ObsInstallInfo {

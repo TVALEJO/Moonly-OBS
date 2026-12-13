@@ -10,8 +10,8 @@ export function ObsCard({ state, step }: { state: AppState; step: number }) {
   return (
     <Card
       title="OBS Studio"
+      icon="studio"
       step={step}
-      done={obs.connected}
       aside={
         obs.connected ? (
           <Pill tone="ok">Conectado · OBS {obs.version}</Pill>
@@ -25,10 +25,12 @@ export function ObsCard({ state, step }: { state: AppState; step: number }) {
       {!installed ? (
         <>
           <p className="muted">
-            OBS Companion controla el OBS oficial; no lo incluye. Instálalo desde la página oficial y vuelve aquí.
+            OBS Companion controla el OBS oficial, no lo incluye. Instálalo desde obsproject.com y vuelve aquí.
           </p>
           <div className="row">
-            <Button onClick={() => void window.companion.openObsDownload()}>Descargar OBS (obsproject.com)</Button>
+            <Button icon="download" onClick={() => void window.companion.openObsDownload()}>
+              Descargar OBS
+            </Button>
             <Button variant="ghost" onClick={() => void prepare.run()} pending={prepare.pending}>
               Ya lo instalé
             </Button>
@@ -42,7 +44,7 @@ export function ObsCard({ state, step }: { state: AppState; step: number }) {
             Activaré el control remoto de OBS con una contraseña aleatoria guardada en el llavero y lo abriré. Si OBS ya está abierto la
             primera vez, te pediré cerrarlo.
           </p>
-          <Button onClick={() => void prepare.run()} pending={prepare.pending}>
+          <Button icon="arrow" onClick={() => void prepare.run()} pending={prepare.pending}>
             {prepare.pending ? 'Preparando OBS…' : 'Preparar y abrir OBS'}
           </Button>
         </>

@@ -78,6 +78,7 @@ Los registros (logs rotados, sin secretos) están en *Registros* (arriba a la de
 
 - [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md): componentes, flujos y seguridad.
 - [docs/DECISIONES.md](docs/DECISIONES.md): decisiones técnicas y alternativas descartadas.
+- [docs/DISENO.md](docs/DISENO.md): sistema visual (colores, tipografía, iconos propios).
 - [docs/PENDIENTE.md](docs/PENDIENTE.md): qué falta y qué está limitado.
 
 ## Licencias

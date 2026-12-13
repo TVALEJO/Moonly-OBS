@@ -1,13 +1,32 @@
-import { useEffect } from 'react'
-import { Pill } from './components/ui'
+import { useEffect, useState } from 'react'
+import { Glyph } from './components/icons'
+import { Sidebar, type View } from './components/Sidebar'
 import { BroadcastScreen } from './screens/BroadcastScreen'
 import { GameScreen } from './screens/GameScreen'
+import { NetTestScreen } from './screens/NetTestScreen'
 import { RoleScreen } from './screens/RoleScreen'
-import { useAction, useAppState } from './store'
+import { SettingsScreen } from './screens/SettingsScreen'
+import { useAppState } from './store'
+
+const TITLES: Record<View, { title: string; lede: (game: boolean) => string }> = {
+  link: {
+    title: 'Conexión',
+    lede: (game) =>
+      game
+        ? 'Esta PC captura el juego y lo envía a la PC de emisión con el mínimo impacto en FPS.'
+        : 'Esta PC recibe la señal del juego dentro de OBS para mezclar, transmitir o grabar.'
+  },
+  nettest: { title: 'Test de red', lede: () => 'Comprueba si tu red aguanta el envío antes de jugar.' },
+  settings: { title: 'Ajustes', lede: () => 'Apariencia, rol de este equipo y registros.' }
+}
 
 export function App() {
   const state = useAppState()
-  const reset = useAction(window.companion.resetRole)
+  const [view, setView] = useState<View>('link')
+
+  useEffect(() => {
+    if (state) document.documentElement.dataset.theme = state.settings.theme
+  }, [state?.settings.theme])
 
   useEffect(() => {
     if (!state?.notice) return
@@ -24,51 +43,32 @@ export function App() {
   }
 
   const role = state.settings.role
+  const game = role === 'game'
+  const current: View = game && view === 'nettest' ? 'link' : view
+
   return (
     <div className={`app platform-${state.platform}`}>
-      <header className="topbar">
-        <div className="brand">
-          <span className="logo" aria-hidden />
-          <span>OBS Companion</span>
-          {role && <span className="role-tag">{role === 'game' ? 'PC de juego' : 'PC de emisión'}</span>}
-        </div>
-        <div className="topbar-right">
-          {role && (
-            <>
-              <Pill tone={state.obs.connected ? 'ok' : 'idle'}>OBS</Pill>
-              {role === 'broadcast' && (
-                <Pill tone={state.peer.reachable ? 'ok' : state.settings.pairedPeer ? 'bad' : 'idle'}>PC de juego</Pill>
-              )}
-              <button className="link" onClick={() => void window.companion.openLogs()}>
-                Registros
-              </button>
-              <button className="link" onClick={() => void reset.run()}>
-                Cambiar rol
-              </button>
-            </>
-          )}
-        </div>
-      </header>
-
       {!role ? (
         <RoleScreen state={state} />
       ) : (
-        <main className="content">
-          <div className="page-head">
-            <h1>{role === 'game' ? 'Enviar el juego' : 'Recibir el juego'}</h1>
-            <p className="lede">
-              {role === 'game'
-                ? 'Esta PC captura el juego y lo envía a la PC de emisión con el mínimo impacto en FPS.'
-                : 'Esta PC recibe la señal del juego dentro de OBS para mezclar, transmitir o grabar.'}
-            </p>
-          </div>
-          {role === 'game' ? <GameScreen state={state} /> : <BroadcastScreen state={state} />}
-        </main>
+        <div className="shell">
+          <Sidebar state={state} view={current} onView={setView} />
+          <main className="content" key={current}>
+            <div className="page-head">
+              <h1>{TITLES[current].title}</h1>
+              <p className="lede">{TITLES[current].lede(game)}</p>
+            </div>
+            {current === 'link' && (game ? <GameScreen state={state} /> : <BroadcastScreen state={state} onNetTest={() => setView('nettest')} />)}
+            {current === 'nettest' && <NetTestScreen state={state} />}
+            {current === 'settings' && <SettingsScreen state={state} />}
+          </main>
+        </div>
       )}
 
       {state.notice && (
         <div className={`toast toast-${state.notice.kind}`} role="status" onClick={() => void window.companion.dismissNotice()}>
-          {state.notice.text}
+          <Glyph name={state.notice.kind === 'success' ? 'check' : state.notice.kind === 'warning' ? 'alert' : 'info'} size={18} />
+          <span>{state.notice.text}</span>
         </div>
       )}
     </div>

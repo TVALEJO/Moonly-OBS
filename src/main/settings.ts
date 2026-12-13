@@ -27,7 +27,8 @@ export function defaultSettings(): AppSettings {
     srtLatencyMs: 120,
     srtBitrateKbps: 25000,
     pairedPeer: null,
-    manualPeerHost: null
+    manualPeerHost: null,
+    theme: 'dark'
   }
 }
 
@@ -55,6 +56,7 @@ export function sanitizeSettings(raw: unknown, base = defaultSettings()): AppSet
       s.pairedPeer = { id: p.id, name: p.name.slice(0, 64), host: p.host, port: p.port }
   } else if (r.pairedPeer === null) s.pairedPeer = null
   if (r.manualPeerHost === null || isValidHost(r.manualPeerHost)) s.manualPeerHost = r.manualPeerHost ?? null
+  if (r.theme === 'dark' || r.theme === 'light') s.theme = r.theme
   return s
 }
 

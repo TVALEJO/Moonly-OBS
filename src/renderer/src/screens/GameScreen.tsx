@@ -20,8 +20,8 @@ export function GameScreen({ state }: { state: AppState }) {
 
       <Card
         title="Emparejar con la PC de emisión"
+        icon="link"
         step={2}
-        done={!!paired}
         aside={paired ? <Pill tone="ok">Con {paired.name}</Pill> : <Pill tone="idle">Sin emparejar</Pill>}
       >
         {pairing.open && pairing.code ? (
@@ -50,7 +50,7 @@ export function GameScreen({ state }: { state: AppState }) {
         ) : (
           <>
             <p className="muted">Muestra un código de un solo uso para que la PC de emisión se conecte a esta de forma segura.</p>
-            <Button onClick={() => void start.run()} pending={start.pending}>
+            <Button icon="link" onClick={() => void start.run()} pending={start.pending}>
               Mostrar código
             </Button>
           </>
@@ -58,12 +58,12 @@ export function GameScreen({ state }: { state: AppState }) {
         <ErrorNote error={start.error} onClose={start.clearError} />
       </Card>
 
-      <Card title="Envío" step={3} done={obs.connected && !!paired} aside={<LinkPill state={state} />}>
+      <Card title="Envío" icon="signal" step={3} aside={<LinkPill state={state} />} wide>
         <div className="stats">
           <Stat label="FPS de OBS" value={obs.fps ?? '—'} />
           <Stat label="CPU de OBS" value={obs.cpuUsage != null ? `${obs.cpuUsage}%` : '—'} />
           <Stat label="Frames saltados" value={fmtPct(skipped)} tone={skipTone(skipped)} />
-          <Stat label="Encoder" value={encoderLabel(state.encoder)} />
+          <Stat label="Encoder" value={encoderLabel(state.encoder)} text />
         </div>
         <p className="muted small">
           El transporte (NDI o SRT) y la calidad se eligen desde la PC de emisión. Con NDI esta PC no codifica vídeo; con SRT usa el encoder

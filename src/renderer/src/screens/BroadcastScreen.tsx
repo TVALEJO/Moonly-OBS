@@ -1,19 +1,17 @@
 import { useState } from 'react'
 import type { AppState } from '@shared/state'
-import type { LinkQuality, NetTestResult, Transport } from '@shared/types'
+import type { LinkQuality, Transport } from '@shared/types'
 import { Button, Card, ErrorNote, Pill, Segmented, Stat } from '../components/ui'
 import { useAction } from '../store'
 import { ObsCard } from './ObsCard'
-import { LinkPill } from './GameScreen'
-import { encoderLabel, fmtPct, skipTone } from '../format'
+import { encoderLabel } from '../format'
 
-export function BroadcastScreen({ state }: { state: AppState }) {
+export function BroadcastScreen({ state, onNetTest }: { state: AppState; onNetTest: () => void }) {
   return (
     <div className="grid">
       <ObsCard state={state} step={1} />
       <PairCard state={state} />
-      <LinkCard state={state} />
-      <NetTestCard state={state} />
+      <LinkCard state={state} onNetTest={onNetTest} />
     </div>
   )
 }
@@ -34,12 +32,12 @@ function PairCard({ state }: { state: AppState }) {
   if (paired) {
     const s = state.peer.status
     return (
-      <Card title="PC de juego" step={2} done={state.peer.reachable} aside={<Pill tone={peerTone}>{peerLabel}</Pill>}>
+      <Card title="PC de juego" icon="game" step={2} aside={<Pill tone={peerTone}>{peerLabel}</Pill>}>
         <div className="stats">
-          <Stat label="OBS allí" value={s?.obs.connected ? 'Conectado' : 'Sin OBS'} tone={s?.obs.connected ? 'ok' : 'warn'} />
+          <Stat text label="OBS allí" value={s?.obs.connected ? 'Conectado' : 'Sin OBS'} tone={s?.obs.connected ? 'ok' : 'warn'} />
           <Stat label="FPS" value={s?.obs.fps ?? '—'} />
-          <Stat label="Red" value={s ? (s.linkType === 'ethernet' ? 'Cable' : s.linkType === 'wifi' ? 'Wi-Fi' : '—') : '—'} tone={s?.linkType === 'wifi' ? 'warn' : undefined} />
-          <Stat label="Encoder" value={encoderLabel(s?.encoder ?? null)} />
+          <Stat text label="Red" value={s ? (s.linkType === 'ethernet' ? 'Cable' : s.linkType === 'wifi' ? 'Wi-Fi' : '—') : '—'} tone={s?.linkType === 'wifi' ? 'warn' : undefined} />
+          <Stat label="Encoder" value={encoderLabel(s?.encoder ?? null)} text />
         </div>
         <ErrorNote error={state.peer.reachable ? null : state.peer.lastError} />
         <div className="row">
@@ -56,7 +54,7 @@ function PairCard({ state }: { state: AppState }) {
 
   const submit = (h: string, p: number) => void pair.run(h, p, code.trim())
   return (
-    <Card title="PC de juego" step={2} aside={<Pill tone="idle">Sin emparejar</Pill>}>
+    <Card title="PC de juego" icon="game" step={2} aside={<Pill tone="idle">Sin emparejar</Pill>}>
       <p className="muted">En la PC de juego pulsa “Mostrar código” y escríbelo aquí.</p>
       <label className="field">
         <span>Código de emparejamiento</span>
@@ -78,7 +76,7 @@ function PairCard({ state }: { state: AppState }) {
                 <strong>{g.name}</strong>
                 <span className="muted small"> · {g.host}</span>
               </div>
-              <Button onClick={() => submit(g.host, g.port)} pending={pair.pending} disabled={code.replace(/\s/g, '').length < 8}>
+              <Button icon="link" onClick={() => submit(g.host, g.port)} pending={pair.pending} disabled={code.replace(/\s/g, '').length < 8}>
                 Emparejar
               </Button>
             </li>
@@ -112,13 +110,13 @@ function PairCard({ state }: { state: AppState }) {
   )
 }
 
-function LinkCard({ state }: { state: AppState }) {
+function LinkCard({ state, onNetTest }: { state: AppState; onNetTest: () => void }) {
   const connect = useAction(window.companion.connectLink)
   const update = useAction(window.companion.updateSettings)
   const s = state.settings
   const ready = state.obs.connected && state.peer.reachable
   return (
-    <Card title="Señal del juego" step={3} aside={state.peer.status?.transport ? <Pill tone="ok">Enviando por {state.peer.status.transport.toUpperCase()}</Pill> : null}>
+    <Card title="Señal del juego" icon="signal" step={3} wide aside={state.peer.status?.transport ? <Pill tone="ok">Enviando por {state.peer.status.transport.toUpperCase()}</Pill> : null}>
       <div className="form-grid">
         <div className="field">
           <span>Transporte</span>
@@ -174,8 +172,11 @@ function LinkCard({ state }: { state: AppState }) {
         )}
       </div>
       <div className="row">
-        <Button size="lg" onClick={() => void connect.run()} pending={connect.pending} disabled={!ready}>
+        <Button size="lg" icon="signal" onClick={() => void connect.run()} pending={connect.pending} disabled={!ready}>
           {connect.pending ? state.busy ?? 'Conectando…' : 'Conectar señal del juego'}
+        </Button>
+        <Button size="lg" variant="ghost" icon="gauge" onClick={onNetTest}>
+          Probar mi red
         </Button>
         {!ready && <span className="muted small">Necesitas OBS conectado aquí y la PC de juego en línea.</span>}
       </div>
@@ -184,53 +185,3 @@ function LinkCard({ state }: { state: AppState }) {
   )
 }
 
-function NetTestCard({ state }: { state: AppState }) {
-  const test = useAction(window.companion.runNetTest)
-  const { running, step, result } = state.netTest
-  return (
-    <Card
-      title="Test de red"
-      aside={result ? <VerdictPill r={result} /> : <LinkPill state={state} />}
-    >
-      {running ? (
-        <div className="progress-line">
-          <span className="spinner" aria-hidden /> {step}
-        </div>
-      ) : result ? (
-        <NetResult r={result} />
-      ) : (
-        <p className="muted">Mide ancho de banda, latencia, pérdida de paquetes y frames perdidos entre las dos PCs (≈ 10 s).</p>
-      )}
-      <Button variant={result ? 'secondary' : 'primary'} onClick={() => void test.run()} pending={running} disabled={!state.peer.reachable}>
-        {result ? 'Repetir test' : 'Probar mi red'}
-      </Button>
-      <ErrorNote error={test.error} onClose={test.clearError} />
-    </Card>
-  )
-}
-
-function VerdictPill({ r }: { r: NetTestResult }) {
-  const tone = r.verdict === 'ok' ? 'ok' : r.verdict === 'justo' ? 'warn' : 'bad'
-  const text = r.verdict === 'ok' ? 'Red OK' : r.verdict === 'justo' ? 'Va justa' : 'No alcanza'
-  return <Pill tone={tone}>{text}</Pill>
-}
-
-function NetResult({ r }: { r: NetTestResult }) {
-  return (
-    <div className="nettest">
-      <p className={`headline headline-${r.verdict}`}>{r.headline}</p>
-      <div className="stats">
-        <Stat label="Ancho de banda" value={`${r.throughputMbps} Mbps`} tone={r.throughputMbps >= r.requiredMbps * 1.5 ? 'ok' : r.throughputMbps >= r.requiredMbps * 1.1 ? 'warn' : 'bad'} />
-        <Stat label="Latencia (ida y vuelta)" value={`${r.udp.rttAvgMs} ms`} tone={r.udp.rttAvgMs < 5 ? 'ok' : r.udp.rttAvgMs < 20 ? 'warn' : 'bad'} />
-        <Stat label="Jitter" value={`${r.udp.jitterMs} ms`} tone={r.udp.jitterMs < 2 ? 'ok' : r.udp.jitterMs < 5 ? 'warn' : 'bad'} />
-        <Stat label="Paquetes perdidos" value={fmtPct(r.udp.lossPct)} tone={skipTone(r.udp.lossPct * 2)} />
-        <Stat label="Frames saltados (juego)" value={r.peerSkippedFramesPct == null ? '—' : fmtPct(r.peerSkippedFramesPct)} tone={r.peerSkippedFramesPct == null ? undefined : skipTone(r.peerSkippedFramesPct)} />
-      </div>
-      <ul className="recs">
-        {r.recommendations.map((t) => (
-          <li key={t}>{t}</li>
-        ))}
-      </ul>
-    </div>
-  )
-}

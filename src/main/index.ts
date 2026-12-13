@@ -34,7 +34,7 @@ function createWindow(): void {
     height: 780,
     minWidth: 960,
     minHeight: 640,
-    backgroundColor: '#0b0d12',
+    backgroundColor: '#08070d',
     title: 'OBS Companion',
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     show: false,
