@@ -29,6 +29,7 @@ import { DEFAULT_PORTS, SettingsStore } from './settings'
 import { detectGpuNames, detectLinkType } from './system'
 import { FeatureHub } from './hub'
 import { EditorService } from './editor/service'
+import { UpdateService, type InstallInfo } from './update/updater'
 import type { FetchFn } from './cloud/oauth'
 
 export interface CoreDeps {
@@ -47,6 +48,9 @@ export interface CoreDeps {
   fetch?: FetchFn
   /** Carpeta resources (fuentes de subtítulos y transcribe.py). */
   resourcesDir?: string
+  /** Auto-actualización: qué reemplazar y cómo relanzar (sin esto, sólo se busca y se informa). */
+  install?: InstallInfo
+  quit?: () => void
 }
 
 const PAIRING_TTL_MS = 5 * 60 * 1000
@@ -54,6 +58,7 @@ const PAIRING_TTL_MS = 5 * 60 * 1000
 export class CompanionCore extends EventEmitter {
   readonly settings: SettingsStore
   readonly secrets: SecretStore
+  readonly update: UpdateService
   readonly obsInstall: ObsInstall
   readonly obs: ObsController
   readonly hub: FeatureHub
@@ -92,7 +97,8 @@ export class CompanionCore extends EventEmitter {
       netTest: { running: false, step: null, result: null },
       notice: null,
       features: undefined as never,
-      editor: undefined as never
+      editor: undefined as never,
+      update: undefined as never
     }
     this.hub = new FeatureHub({
       obs: this.obs,
@@ -117,11 +123,32 @@ export class CompanionCore extends EventEmitter {
     this.editor = new EditorService({ rootDir: join(deps.userDataDir, 'editor'), clipsDir: () => this.hub.get().clipsDir, log: deps.logger.scope('editor'), resourcesDir: deps.resourcesDir })
     this.state.editor = this.editor.state()
     this.editor.on('change', () => this.patch({ editor: this.editor.state() }))
+    this.update = new UpdateService({
+      dataDir: join(deps.userDataDir, 'updates'),
+      current: deps.appVersion,
+      platform: deps.env.platform as NodeJS.Platform,
+      arch: deps.arch ?? process.arch,
+      install: deps.install ?? { appRoot: null, launch: [], helperDir: join(deps.resourcesDir ?? '.', 'updater'), gitDir: null },
+      log: deps.logger.scope('update'),
+      token: () => process.env.OC_GITHUB_TOKEN || (this.secrets.has('update.githubToken') ? this.safeSecret('update.githubToken') : null),
+      busy: () => this.editor.busyReason(),
+      quit: () => deps.quit?.()
+    })
+    this.state.update = this.update.state()
+    this.update.on('change', () => this.patch({ update: this.update.state() }))
     this.obs.on('status', (s) => this.patch({ obs: s }))
     this.obs.on('connected', () => {
       void this.hub.refreshTransitions().catch(() => undefined)
       void this.hub.refreshPlugins().catch(() => undefined)
     })
+  }
+
+  private safeSecret(n: 'update.githubToken'): string | null {
+    try {
+      return this.secrets.get(n)
+    } catch {
+      return null
+    }
   }
 
   getState(): AppState {
@@ -144,6 +171,8 @@ export class CompanionCore extends EventEmitter {
   // ---------------------------------------------------------------- arranque
 
   async start(): Promise<void> {
+    // La auto-actualización sólo arranca en la app de verdad (en los tests no hay InstallInfo).
+    if (this.deps.install) this.update.start()
     const [install, linkType, gpus] = await Promise.all([this.obsInstall.detect(), detectLinkType(this.deps.env.platform), detectGpuNames(this.deps.env.platform)])
     this.patch({
       obsInstall: install,
@@ -161,6 +190,7 @@ export class CompanionCore extends EventEmitter {
   }
 
   async stop(): Promise<void> {
+    this.update.stop()
     this.hub.stop()
     this.editor.stop()
     this.stopRoleServices()

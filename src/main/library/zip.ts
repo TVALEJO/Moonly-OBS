@@ -11,6 +11,12 @@ import { crc32, deflateRawSync, inflateRawSync } from 'node:zlib'
 export interface ZipEntry {
   name: string
   data: Buffer
+  /** Permisos Unix (si el ZIP los trae), p. ej. 0o755 para ejecutables. */
+  mode?: number
+  /** Destino de un enlace simbólico (sólo con `allowSymlinks`; se valida al extraer). */
+  link?: string
+  /** Directorio (sólo con `includeDirs`; sirve para conservar carpetas vacías). */
+  dir?: boolean
 }
 
 export class ZipError extends Error {}
@@ -36,7 +42,7 @@ export function safeEntryName(raw: string): string | null {
 }
 
 /** Lee todas las entradas (los directorios se omiten). Lanza ZipError si algo no es seguro. */
-export function readZip(buf: Buffer, limits: ZipLimits = DEFAULT_ZIP_LIMITS): ZipEntry[] {
+export function readZip(buf: Buffer, limits: ZipLimits = DEFAULT_ZIP_LIMITS, o: { allowSymlinks?: boolean; includeDirs?: boolean } = {}): ZipEntry[] {
   const min = Math.max(0, buf.length - 0xffff - 22)
   let eocd = -1
   for (let i = buf.length - 22; i >= min; i--) {
@@ -69,9 +75,16 @@ export function readZip(buf: Buffer, limits: ZipLimits = DEFAULT_ZIP_LIMITS): Zi
     const local = buf.readUInt32LE(p + 42)
     const rawName = buf.subarray(p + 46, p + 46 + nLen).toString(flags & 0x800 ? 'utf8' : 'latin1')
     p += 46 + nLen + eLen + cLen
-    if (rawName.endsWith('/')) continue
+    if (rawName.endsWith('/')) {
+      if (!o.includeDirs) continue
+      const dn = safeEntryName(rawName)
+      if (!dn) throw new ZipError(`ruta peligrosa: ${rawName}`)
+      out.push({ name: dn, data: Buffer.alloc(0), dir: true })
+      continue
+    }
     if (flags & 1) throw new ZipError('ZIP cifrado')
-    if (((ext >>> 16) & 0o170000) === 0o120000) throw new ZipError(`enlace simbólico: ${rawName}`)
+    const isLink = ((ext >>> 16) & 0o170000) === 0o120000
+    if (isLink && !o.allowSymlinks) throw new ZipError(`enlace simbólico: ${rawName}`)
     const name = safeEntryName(rawName)
     if (!name) throw new ZipError(`ruta peligrosa: ${rawName}`)
     if (method !== 0 && method !== 8) throw new ZipError('método de compresión no admitido')
@@ -84,7 +97,9 @@ export function readZip(buf: Buffer, limits: ZipLimits = DEFAULT_ZIP_LIMITS): Zi
     if (comp.length !== csize) throw new ZipError('entrada truncada')
     const data = method === 0 ? Buffer.from(comp) : inflateRawSync(comp, { maxOutputLength: limits.maxEntryBytes })
     if (data.length !== usize || crc32(data) !== crc) throw new ZipError(`CRC incorrecto: ${name}`)
-    out.push({ name, data })
+    const unixMode = (ext >>> 16) & 0o777
+    if (isLink) out.push({ name, data: Buffer.alloc(0), link: data.toString('utf8') })
+    else out.push(unixMode ? { name, data, mode: unixMode } : { name, data })
   }
   return out
 }

@@ -1,6 +1,8 @@
 import type { ExportPresetId } from '../shared/editor/presets'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { installInfo } from './update/updater'
+import { validRepo, type UpdateConfig } from '@shared/update'
 import { app, BrowserWindow, dialog, globalShortcut, ipcMain, protocol, safeStorage, shell } from 'electron'
 import { registerMediaProtocol, MEDIA_SCHEME } from './editor/protocol'
 import { OBSWebSocket } from 'obs-websocket-js/json'
@@ -225,6 +227,35 @@ function registerIpc(c: CompanionCore): void {
     editorWhisperInstall: () => c.editor.whisper.install().then(() => null),
     editorWhisperDetect: () => c.editor.whisper.detect().then(() => null),
     editorDetectCamera: (id: unknown) => c.editor.detectCamera(str(id, 'proyecto', 16)),
+    updateCheck: async () => (await c.update.check(true), null),
+    updateDownload: async () => (await c.update.download(), null),
+    updateApply: () => (c.update.applyWhenFree(), null),
+    updateLater: () => (c.update.later(), null),
+    updateSetConfig: (patch: unknown) => {
+      const o = (patch && typeof patch === 'object' ? patch : {}) as Record<string, unknown>
+      const p: Partial<UpdateConfig> = {}
+      if (o.mode !== undefined) p.mode = oneOf(o.mode, ['auto', 'preguntar', 'desactivado'], 'modo')
+      if (o.beta !== undefined) p.beta = o.beta === true
+      if (o.repo !== undefined) {
+        if (!validRepo(o.repo)) throw new AppError('INVALID_INPUT', 'repo')
+        p.repo = o.repo
+      }
+      if (o.intervalHours !== undefined) p.intervalHours = Number(o.intervalHours)
+      return c.update.setConfig(p)
+    },
+    updateSetToken: (t: unknown) => {
+      if (t === null || t === '') c.secrets.delete('update.githubToken')
+      else c.secrets.set('update.githubToken', str(t, 'token', 300))
+      c.update.emit('change')
+      return null
+    },
+    updateGitPull: () => c.update.gitPull(),
+    updateOpenRelease: async () => {
+      const u = c.getState().update.candidate?.url
+      // Sólo páginas de github.com (lo que devuelve la API en html_url).
+      if (u && /^https:\/\/github\.com\//.test(u)) await shell.openExternal(u)
+      return null
+    },
     editorRightsSummary: async (id: unknown) => c.editor.rightsSummary(str(id, 'proyecto', 16)),
     editorRenderWithout: (id: unknown) => c.editor.renderWithoutUnverified(str(id, 'proyecto', 16)).then(() => null),
     editorAutoEditRules: async () => c.editor.autoEditRules(),
@@ -369,7 +400,9 @@ app.whenReady().then(async () => {
     desktopDir: (!app.isPackaged && process.env.OC_DESKTOP) || app.getPath('desktop'),
     resourcesDir: app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'resources'),
     videosDir: app.getPath('videos'),
-    arch: process.arch
+    arch: process.arch,
+    install: installInfo({ platform: process.platform, exePath: app.getPath('exe'), isPackaged: app.isPackaged, appPath: app.getAppPath(), resourcesDir: app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'resources') }),
+    quit: () => app.quit()
   })
   registerIpc(core)
   registerMediaProtocol(core.editor)

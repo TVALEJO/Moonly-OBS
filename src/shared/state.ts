@@ -4,6 +4,7 @@ import type { EditorState, TranscribeOptions } from '../main/editor/service'
 import type { TranscribeResult } from '../main/editor/whisper'
 import type { AutoEditRules, Loudness } from './editor/autoedit'
 import type { RightsItem } from './editor/rights'
+import type { UpdateConfig, UpdateState } from './update'
 import type { EditorProject } from './editor/model'
 import type { ExportPresetId } from './editor/presets'
 import type { FaceSuggestion } from './editor/reframe'
@@ -47,6 +48,7 @@ export interface AppState {
   notice: { kind: 'success' | 'info' | 'warning'; text: string; at: number } | null
   features: FeaturesState
   editor: EditorState
+  update: UpdateState
 }
 
 /** API expuesta al renderer por el preload (contextBridge). */
@@ -127,6 +129,14 @@ export interface CompanionApi {
   editorDetectCamera(id: string): Promise<IpcRes<FaceSuggestion>>
   editorRightsSummary(id: string): Promise<IpcRes<RightsItem[]>>
   editorRenderWithout(id: string): Promise<IpcRes<null>>
+  updateCheck(): Promise<IpcRes<null>>
+  updateDownload(): Promise<IpcRes<null>>
+  updateApply(): Promise<IpcRes<null>>
+  updateLater(): Promise<IpcRes<null>>
+  updateSetConfig(patch: Partial<UpdateConfig>): Promise<IpcRes<UpdateConfig>>
+  updateSetToken(token: string | null): Promise<IpcRes<null>>
+  updateGitPull(): Promise<IpcRes<string>>
+  updateOpenRelease(): Promise<IpcRes<null>>
   editorAutoEditRules(): Promise<IpcRes<{ rules: AutoEditRules; warning: string | null }>>
   editorAutoEditLoudness(id: string): Promise<IpcRes<Loudness>>
   editorOpenAutoEditRules(): Promise<IpcRes<void>>

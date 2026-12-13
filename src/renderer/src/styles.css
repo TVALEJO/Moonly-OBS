@@ -1913,3 +1913,27 @@ code {
   max-height: 260px;
   overflow-y: auto;
 }
+
+/* ---- Auto-actualización */
+.update-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(124, 92, 255, 0.45);
+  background: linear-gradient(90deg, rgba(124, 92, 255, 0.18), rgba(124, 92, 255, 0.06));
+}
+.update-banner p {
+  margin: 2px 0 0;
+}
+.changelog {
+  white-space: pre-wrap;
+  font-family: inherit;
+  font-size: 13px;
+  max-height: 50vh;
+  overflow-y: auto;
+  margin: 0;
+}

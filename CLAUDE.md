@@ -40,3 +40,5 @@ Textos de la interfaz y errores en español. Estilo visual: violeta nocturno, si
   descargas con anti-SSRF (`fetch.ts`). Archivos servidos por `oc-media://lib/<id>/<file|thumb>`. Claves de Freesound/GIPHY sólo por entorno.
   Editor + biblioteca: `src/shared/editor/stickers.ts` (pista de stickers, animaciones JS = expresiones ffmpeg), `LibraryPanel.tsx`; velocidad/congelado por segmento en `model.ts`/`renderPlan.ts`.
   Auto-editar: `src/shared/editor/autoedit.ts` (puro) + reglas en `userData/editor/autoedit-rules.json` (`EditorService.autoEditRules`).
+- Auto-actualización (`src/main/update/updater.ts`, `src/shared/update.ts`, `resources/updater/apply.{sh,ps1}`): versión sólo en package.json;
+  nunca aplicar con `EditorService.busyReason()` ≠ null; extracción con `readZip(..., { allowSymlinks, includeDirs })` + `extractSafe`.

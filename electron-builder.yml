@@ -12,11 +12,15 @@ extraResources:
     to: fonts
   - from: resources/editor
     to: editor
+  - from: resources/updater
+    to: updater
 npmRebuild: false
 asar: true
 mac:
   target:
     - target: dmg
+      arch: universal
+    - target: zip
       arch: universal
   category: public.app-category.video
   icon: build/icon.png
@@ -25,6 +29,7 @@ mac:
   gatekeeperAssess: false
   extendInfo:
     NSLocalNetworkUsageDescription: "OBS Companion usa la red local para encontrar y conectar con tu otro PC (emparejamiento, NDI/SRT y test de red)."
+  # El .zip es el que usa la auto-actualización (contiene "OBS Companion.app").
   artifactName: OBS-Companion-${version}-mac-universal.${ext}
 dmg:
   title: OBS Companion ${version}
@@ -32,8 +37,11 @@ win:
   target:
     - target: nsis
       arch: x64
+    - target: zip
+      arch: x64
   icon: build/icon.png
-  artifactName: OBS-Companion-${version}-windows-x64-setup.${ext}
+  # El .zip (carpeta de instalación) es el que usa la auto-actualización; el instalador sigue siendo el -setup.exe.
+  artifactName: OBS-Companion-${version}-windows-x64.${ext}
 nsis:
   oneClick: false
   perMachine: false

@@ -3,6 +3,7 @@ import type { Theme } from '@shared/types'
 import { Button, Card, Empty, ErrorNote, Segmented } from '../components/ui'
 import { fmtBytes, fmtDate } from '../format'
 import { useAction } from '../store'
+import { UpdateCard } from '../components/UpdateUi'
 import { WARN_MODE_LABELS } from '@shared/editor/rights'
 import type { WarnMode } from '@shared/library'
 
@@ -45,6 +46,8 @@ export function SettingsScreen({ state }: { state: AppState }) {
       </Card>
 
       {s.role === 'broadcast' && <BackupsCard state={state} />}
+
+      <UpdateCard state={state} />
 
       <Card title="Derechos de autor" icon="shield">
         <div className="setting-row">

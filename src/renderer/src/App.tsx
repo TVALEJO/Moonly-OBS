@@ -14,6 +14,7 @@ import { RoleScreen } from './screens/RoleScreen'
 import { SettingsScreen } from './screens/SettingsScreen'
 import { useAppState } from './store'
 import { LibraryScreen } from './screens/LibraryScreen'
+import { UpdateBanner } from './components/UpdateUi'
 
 const TITLES: Record<View, { title: string; lede: (game: boolean) => string }> = {
   link: {
@@ -75,6 +76,7 @@ export function App() {
         <div className="shell">
           <Sidebar state={state} view={current} onView={setView} />
           <main className="content" key={current}>
+            <UpdateBanner state={state} />
             <div className="page-head">
               <h1>{TITLES[current].title}</h1>
               <p className="lede">{TITLES[current].lede(game)}</p>

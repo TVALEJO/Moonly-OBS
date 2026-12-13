@@ -16,6 +16,7 @@
 - [x] **Mejora 2, Fase 6:** memes y sonidos en el editor (panel, teclas 1–9, stickers animados, fundidos, velocidad, congelar, cámara lenta, speed ramp, glitch/viñeta/desenfoque, combos Fail/Épico, limitador y ducking por efectos).
 - [x] **Mejora 2, Fase 7:** Auto-editar (plantilla + subtítulos con palabra activa + efectos/sonidos en momentos clave), intensidad Poco/Normal/Mucho, reglas en `autoedit-rules.json`.
 - [x] **Derechos de autor:** aviso al importar/insertar, resumen al exportar con "Exportar sin esos elementos", ajuste Avisar siempre / una vez / No avisar.
+- [x] **Auto-actualización** desde GitHub Releases (ETag, semver, canal beta, SHA-256, auxiliar con copia de seguridad y vuelta atrás, git pull --ff-only).
 
 ## Verificado en este entorno
 
@@ -141,3 +142,9 @@
 ## Derechos de autor (avisos)
 
 **Verificado:** el aviso se muestra y se recuerda (y vuelve si cambia la versión del texto); cancelar no inserta; el resumen lista justo los elementos sin verificar y sigue el estado actual de la biblioteca; con ffmpeg real, "sin esos elementos" sale sin el sticker (píxel medido) y el proyecto guardado no cambia; anti-SSRF. En la app (CDP): el diálogo al exportar, cancelar no lanza la exportación y el ajuste aparece en Ajustes.
+
+## Auto-actualización
+
+**Verificado (Mac):** semver; sin internet (silencio al comprobar solo, aviso si lo pide la persona); ETag con 304; checksum inválido descartado; ZIP con `..`, rutas absolutas o enlaces hacia fuera rechazado; con un trabajo en curso espera y aplica al terminar; flujo completo con una release falsa servida en local y el auxiliar `apply.sh` real (copia, cambio, relanzar, salud); vuelta atrás si la nueva no arranca; datos de usuario intactos; 2 copias; `git pull --ff-only` con y sin cambios locales. El `.zip` real de electron-builder se extrae idéntico y con firma válida.
+
+**Sin verificar:** `apply.ps1` en Windows (no hay Windows aquí); una actualización real entre dos Releases publicadas (la primera versión con actualizador es la 0.10.0, así que la prueba real será de 0.10.0 a la siguiente).

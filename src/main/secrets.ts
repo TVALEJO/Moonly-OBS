@@ -16,6 +16,7 @@ export type SecretName =
   | 'peer.pairingKey'
   | `stream.key.${string}`
   | `oauth.${string}`
+  | 'update.githubToken'
 
 /**
  * Almacén de secretos: cada valor se cifra con el llavero del SO y sólo

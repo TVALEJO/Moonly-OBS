@@ -181,7 +181,24 @@ npm run dist:mac   # .dmg universal en release/
 npm run dist:win   # instalador .exe x64 en release/ (también se puede generar desde Mac)
 ```
 
-El workflow `.github/workflows/build.yml` genera los dos ejecutables en GitHub Actions al publicar una etiqueta `v*` (o a mano con *Run workflow*) y los adjunta a la Release.
+El workflow `.github/workflows/build.yml` genera los ejecutables en GitHub Actions al publicar una etiqueta `v*` (o a mano con *Run workflow*) y los adjunta a la Release: `.dmg` y `.zip` de Mac, instalador `-setup.exe` y `.zip` de Windows, cada uno con su `.sha256`.
+
+### Publicar una versión
+
+1. Sube la versión en `package.json` (única fuente de la versión; se ve en la barra lateral y en *Ajustes → Actualizaciones*): `npm version 0.11.0 --no-git-tag-version`.
+2. Commit y etiqueta: `git commit -am "Versión 0.11.0"`, `git tag v0.11.0`, `git push origin main v0.11.0`.
+3. GitHub Actions construye, pasa los tests y publica la Release con los archivos. Escribe las notas de la Release: son el "Ver cambios" de la app.
+4. Para una beta, usa una etiqueta como `v0.11.0-beta.1` y marca la Release como *pre-release*: sólo la reciben quienes activen *Canal beta*.
+
+### Auto-actualización
+
+- La app consulta `GET /repos/{owner}/{repo}/releases/latest` de la API REST de GitHub (con el canal beta, `GET /repos/{owner}/{repo}/releases`) al arrancar y cada 6 horas, con `If-None-Match` (ETag). Sin conexión, no dice nada y lo vuelve a intentar más tarde. Las versiones se comparan con semver real.
+- Modos en *Ajustes → Actualizaciones*: **Automático** (descarga y se instala cuando no hay exportaciones, transcripciones, análisis ni importaciones en curso), **Preguntar** (por defecto: aviso "Hay una versión nueva" con *Actualizar ahora*, *Más tarde* y *Ver cambios*) y **Desactivado**. Botón *Buscar actualizaciones*.
+- Descarga el `.zip` de tu sistema sólo por HTTPS, comprueba su SHA-256 con el `.sha256` de la Release (si no coincide, lo borra y avisa) y lo extrae con el lector de ZIP propio (rechaza `..`, rutas absolutas y enlaces que salgan de la carpeta; conserva permisos, enlaces internos del `.app` y carpetas vacías).
+- Para instalar, un script aparte (`resources/updater/apply.sh` en Mac, `apply.ps1` en Windows) espera a que la app se cierre, guarda una copia de la versión actual, pone la nueva y la abre. Si la nueva no arranca en 90 s, vuelve a la copia y la app lo avisa. Se guardan las 2 últimas copias en la carpeta de datos (`updates/backups`). Los datos de usuario no se tocan: viven fuera de la app (`~/Library/Application Support/OBS Companion`, `%APPDATA%\OBS Companion`).
+- Repositorio: `TVALEJO/Moonly-OBS` por defecto; se cambia en *Ajustes* o en `updates/update.json` (`repo`, `mode`, `beta`, `intervalHours`). Si el repositorio es privado, el token va en la variable de entorno `OC_GITHUB_TOKEN` o en *Ajustes* (se guarda cifrado en el llavero del sistema), nunca en el código. Sin token hay 60 consultas por hora e IP; con token, 5.000.
+- Desde un clon de git (`npm run dev`), *Actualizar el código* hace `git pull --ff-only`; si hay cambios locales no hace nada y lo explica. Si cambian las dependencias, pide `npm install`.
+- Limitaciones: la app tiene que estar en una carpeta en la que puedas escribir (en Mac, normalmente `/Applications`; si no, descarga el `.dmg`). En Windows el instalador queda registrado con la versión original en *Aplicaciones instaladas*. La versión 0.9.0 no tiene el actualizador: hay que instalar a mano la primera versión que lo trae.
 
 ## Puesta en marcha de las dos PCs (Fase 1)
 

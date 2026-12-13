@@ -560,6 +560,17 @@ export class EditorService extends EventEmitter {
     }
   }
 
+  /** Trabajo en curso que impide actualizar la app (null si está libre). */
+  busyReason(): string | null {
+    if (Object.values(this.jobs).some((j) => j.status === 'running')) return 'una exportación en curso'
+    if (this.batch.status === 'running') return 'una exportación por lotes en curso'
+    if (this.whisper.state().job?.status === 'running') return 'una transcripción en curso'
+    if (this.moments.status === 'running') return 'un análisis de momentos en curso'
+    if (this.library.state().importing) return 'una importación a la biblioteca en curso'
+    if (this.procs.size) return 'un proceso de ffmpeg en curso'
+    return null
+  }
+
   // ---------------------------------------------------------------- auto-editar
 
   /** Archivo de reglas de "Auto-editar" (se crea con las de serie la primera vez). */
