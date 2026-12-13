@@ -12,8 +12,29 @@ const STATE_PILL: Record<PluginView['state'], { label: string; tone: 'ok' | 'war
   incompatible: { label: 'No compatible', tone: 'bad' }
 }
 
+/**
+ * Por qué te sirve cada plugin del catálogo, según el papel de esta PC. La PC de juego debe hacer lo
+ * mínimo (más FPS en el juego); la Mac, que monta y emite, es donde van los extras.
+ */
+const RECOMMEND: Record<'broadcast' | 'game', Record<string, string>> = {
+  broadcast: {
+    distroav: 'Imprescindible si recibes el juego por NDI.',
+    'move-transition': 'Transiciones animadas entre Iniciando, Juego, Ya volvemos y Fin (los elementos se deslizan a su sitio).',
+    'advanced-scene-switcher': 'Cambia solo a “Ya volvemos” si se corta la señal de la PC de juego, o a “Iniciando” a la hora que digas.',
+    'composite-blur': 'Desenfoques bonitos para el fondo de las escenas de pausa o detrás de tu cámara.',
+    'vertical-canvas': 'Emite o graba a la vez en vertical (9:16) para sacar shorts y TikToks del directo.',
+    'source-record': 'Graba aparte sólo el juego o sólo tu cámara, ideal para editar después.',
+    'background-removal': 'Quita el fondo de tu webcam sin pantalla verde. Mejor aquí que en la PC de juego.',
+    'multi-rtmp': 'Emite a Kick y a otra plataforma a la vez desde esta Mac.'
+  },
+  game: {
+    distroav: 'Imprescindible para enviar el juego por NDI a la Mac. En esta PC no instales nada más: cuanto menos haga OBS aquí, más FPS en el juego.'
+  }
+}
+
 export function PluginsScreen({ state }: { state: AppState }) {
   const p = state.features.plugins
+  const rec = RECOMMEND[state.settings.role === 'game' ? 'game' : 'broadcast']
   const refresh = useAction(window.companion.refreshPlugins)
   // Vuelve a mirar cada pocos segundos si OBS está abierto (y qué hay instalado).
   useEffect(() => {
@@ -44,14 +65,16 @@ export function PluginsScreen({ state }: { state: AppState }) {
           </div>
         )}
       </Card>
-      {p.items.map((it) => (
-        <PluginCard key={it.id} it={it} busy={p.busyId === it.id} progress={p.busyId === it.id ? p.progress : null} obsRunning={p.obsRunning} disabled={!!p.busyId && p.busyId !== it.id} />
+      {[...p.items]
+        .sort((a, b) => Number(!!rec[b.id]) - Number(!!rec[a.id]))
+        .map((it) => (
+        <PluginCard key={it.id} it={it} why={rec[it.id] ?? null} busy={p.busyId === it.id} progress={p.busyId === it.id ? p.progress : null} obsRunning={p.obsRunning} disabled={!!p.busyId && p.busyId !== it.id} />
       ))}
     </div>
   )
 }
 
-function PluginCard({ it, busy, progress, disabled, obsRunning }: { it: PluginView; busy: boolean; progress: number | null; disabled: boolean; obsRunning: boolean }) {
+function PluginCard({ it, why, busy, progress, disabled, obsRunning }: { it: PluginView; why: string | null; busy: boolean; progress: number | null; disabled: boolean; obsRunning: boolean }) {
   const install = useAction(window.companion.installPluginClosingObs)
   const rollback = useAction(window.companion.rollbackPlugin)
   const remove = useAction(window.companion.uninstallPlugin)
@@ -59,6 +82,14 @@ function PluginCard({ it, busy, progress, disabled, obsRunning }: { it: PluginVi
   const managed = it.installedVersion !== null && it.installedVersion !== 'desconocida'
   return (
     <Card title={it.name} icon="puzzle" inactive={it.state === 'incompatible'} aside={<Pill tone={pill.tone}>{pill.label}</Pill>}>
+      {why && (
+        <div className="note">
+          <Glyph name="check" size={16} />
+          <span>
+            <b>Recomendado para ti.</b> {why}
+          </span>
+        </div>
+      )}
       <p className="muted">{it.description}</p>
       <div className="row small muted">
         <span>Versión {it.version}</span>

@@ -151,7 +151,19 @@ Todo queda como capas normales y se deshace con un solo Cmd/Ctrl+Z. Las reglas s
 
 ### Plugins
 
-El catálogo (`resources/plugins-catalog.json`) se genera con `node scripts/update-catalog.mjs`, que consulta las releases de GitHub y guarda versión, URL y sha256. Solo se descargan archivos de GitHub y se comprueba el sha256 antes de instalar. En Mac se quita la cuarentena de Gatekeeper al plugin instalado. Antes de instalar o actualizar se guarda la versión anterior para poder deshacer. **Cierra OBS** antes de instalar plugins.
+El catálogo (`resources/plugins-catalog.json`) se genera con `node scripts/update-catalog.mjs`, que consulta las releases de GitHub y guarda versión, URL y sha256. Solo se descargan archivos de GitHub y se comprueba el sha256 antes de instalar. En Mac se quita la cuarentena de Gatekeeper al plugin instalado. Antes de instalar o actualizar se guarda la versión anterior para poder deshacer. Si OBS está abierto, el botón pasa a *Cerrar OBS e instalar*: la app cierra OBS de forma normal (en Mac con AppleScript, que la primera vez pide permiso; en Windows con `taskkill` sin forzar), instala y vuelve a abrirlo. Nunca lo hace en directo ni grabando. Cada plugin indica si se recomienda para esta PC: en la PC de juego sólo DistroAV; en la Mac, los que ayudan a montar y emitir.
+
+### Configurar mis dos OBS (Inicio)
+
+Un clic en la Mac emparejada:
+
+1. **PC de juego:** captura el juego, el audio del escritorio y tu micro, y lo envía por NDI o SRT. No codifica la emisión, así gana FPS.
+2. **Mac:** crea las escenas *Iniciando*, *Ya volvemos* y *Fin* (la escena *Juego* sale del paso 1), aplica la voz elegida al micro de la PC de juego, deja el perfil de Kick (hasta 1080p60 a 8000 kbps) y un fundido de 300 ms.
+
+Cada paso dice si quedó listo o qué falta (por ejemplo, la URL y la clave de Kick). Antes del primer cambio se guarda una copia de seguridad de OBS.
+
+- **Micrófono:** en *Escenas y audio* eliges de qué PC sale (por defecto, la de juego). El micro va en la escena que se envía, así llega a la Mac junto con el juego. El preset **Voz suave (ASMR)** usa rnnoise, un expansor 2:1 (no corta susurros), un ecualizador cálido (+2 graves, −1 medios, +3 agudos), un compresor suave 3:1 con +6 dB y un limitador a −3 dB.
+- **Imágenes de las escenas:** en *Escenas y audio → Imágenes de las escenas* eliges un PNG, JPG, WebP o GIF para cada escena. En *Iniciando*, *Ya volvemos* y *Fin* cubre todo el lienzo; en *Juego* se pone encima como marco (usa un PNG con el centro transparente). La imagen se copia a la app y el título de texto se oculta.
 
 ## Requisitos
 
