@@ -7,6 +7,11 @@ directories:
 files:
   - out/**
   - package.json
+extraResources:
+  - from: resources/fonts
+    to: fonts
+  - from: resources/editor
+    to: editor
 npmRebuild: false
 asar: true
 mac:

@@ -45,6 +45,8 @@ export interface CoreDeps {
   videosDir?: string
   arch?: string
   fetch?: FetchFn
+  /** Carpeta resources (fuentes de subtítulos y transcribe.py). */
+  resourcesDir?: string
 }
 
 const PAIRING_TTL_MS = 5 * 60 * 1000
@@ -112,7 +114,7 @@ export class CompanionCore extends EventEmitter {
       role: () => this.settings.get().role
     })
     this.state.features = this.hub.get()
-    this.editor = new EditorService({ rootDir: join(deps.userDataDir, 'editor'), clipsDir: () => this.hub.get().clipsDir, log: deps.logger.scope('editor') })
+    this.editor = new EditorService({ rootDir: join(deps.userDataDir, 'editor'), clipsDir: () => this.hub.get().clipsDir, log: deps.logger.scope('editor'), resourcesDir: deps.resourcesDir })
     this.state.editor = this.editor.state()
     this.editor.on('change', () => this.patch({ editor: this.editor.state() }))
     this.obs.on('status', (s) => this.patch({ obs: s }))

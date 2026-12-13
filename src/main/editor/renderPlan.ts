@@ -7,6 +7,7 @@
  * actual y la fuente y los textos se referencian por nombres simples (font.ttf, t0.txt). Así no hay
  * que escapar rutas de Windows ni de usuarios con caracteres raros.
  */
+import { buildAss, escapeFilterValue } from '../../shared/editor/captions'
 import { BLUR_DOWNSCALE, composition, type Placement } from '../../shared/editor/geometry'
 import { CANVAS, timelineDuration, type AudioItem, type EditorProject } from '../../shared/editor/model'
 
@@ -18,6 +19,11 @@ export interface RenderInputs {
   assetPath: (asset: string) => string
   /** true si la carpeta de trabajo tendrá font.ttf (sin fuente no se dibujan textos). */
   hasFont: boolean
+  /**
+   * Carpeta con las fuentes de los subtítulos (resources/fonts de la app). Es la única ruta que
+   * entra en el grafo, escapada con escapeFilterValue (puede ser "C:\\Program Files\\…").
+   */
+  fontsDir?: string | null
   encoder: VideoEncoder
   outPath: string
 }
@@ -34,6 +40,7 @@ export interface RenderPlan {
 
 export const GRAPH_FILE = 'graph.txt'
 export const FONT_FILE = 'font.ttf'
+export const ASS_FILE = 'subs.ass'
 
 const sec = (ms: number): string => (Math.max(0, ms) / 1000).toFixed(3)
 const hex = (c: string): string => `0x${c.slice(1).toLowerCase()}`
@@ -108,8 +115,17 @@ export function buildRenderPlan(p: EditorProject, inp: RenderInputs): RenderPlan
     cur = `o${i}`
   })
 
-  // 3) Textos (una línea): centrados en x, línea base a cy + 0,35·tamaño (igual que la vista previa).
+  // 3) Subtítulos con libass (debajo de los textos, que suelen ser títulos).
   const files: RenderPlan['files'] = []
+  const ass = buildAss(p.tracks.subtitles, p.captions)
+  if (ass && !inp.fontsDir) warnings.push('No se encontraron las fuentes de los subtítulos: no se incluirán.')
+  if (ass && inp.fontsDir) {
+    files.push({ name: ASS_FILE, content: ass })
+    g.push(`[${cur}]subtitles=filename=${ASS_FILE}:fontsdir=${escapeFilterValue(inp.fontsDir)}[cap]`)
+    cur = 'cap'
+  }
+
+  // 4) Textos (una línea): centrados en x, línea base a cy + 0,35·tamaño (igual que la vista previa).
   if (comp.texts.length && !inp.hasFont) warnings.push('No se encontró la fuente: los textos no se incluirán.')
   if (inp.hasFont) {
     comp.texts.forEach((t, i) => {
@@ -125,7 +141,7 @@ export function buildRenderPlan(p: EditorProject, inp: RenderInputs): RenderPlan
   }
   g.push(`[${cur}]format=yuv420p[vout]`)
 
-  // 4) Audio: original (con volumen) + efectos de sonido + música.
+  // 5) Audio: original (con volumen) + efectos de sonido + música.
   if (p.source.hasAudio) g.push(`[acat]volume=${p.sourceVolume.toFixed(3)}[asrc]`)
   else g.push(`anullsrc=r=48000:cl=stereo,atrim=duration=${T}[asrc]`)
   const items: AudioItem[] = [...p.tracks.sfx, ...p.tracks.music]
@@ -215,4 +231,15 @@ export function parseProgress(chunk: string): number | null {
     if (m) us = Number(m[1])
   }
   return us === null ? null : us / 1000
+}
+
+/**
+ * Audio de la línea de tiempo (segmentos del original, en orden) a WAV PCM 16 bits mono 16 kHz,
+ * que es lo que espera Whisper. Así los tiempos de las palabras ya son tiempos de la línea de tiempo.
+ */
+export function transcribeAudioArgs(p: EditorProject, sourcePath: string, out: string): string[] {
+  const segs = p.tracks.video
+  const parts = segs.map((s, i) => `[0:a]atrim=start=${sec(s.inMs)}:duration=${sec(s.durationMs)},asetpts=PTS-STARTPTS[s${i}]`)
+  const graph = segs.length === 1 ? `${parts[0]!.replace(/\[s0\]$/, '')}[a]` : `${parts.join(';')};${segs.map((_, i) => `[s${i}]`).join('')}concat=n=${segs.length}:v=0:a=1[a]`
+  return ['-hide_banner', '-nostdin', '-y', '-i', sourcePath, '-filter_complex', graph, '-map', '[a]', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', '-progress', 'pipe:1', '-nostats', out]
 }

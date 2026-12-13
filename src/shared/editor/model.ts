@@ -4,6 +4,8 @@
  * y lienzo fijo de 1080×1920. La vista previa y el render se calculan a partir de este JSON.
  */
 
+import { cleanWord, defaultCaptionStyle, validateCaptionStyle, type CaptionItem, type CaptionStyle } from './captions'
+
 export const PROJECT_VERSION = 1
 export const CANVAS = { width: 1080, height: 1920 } as const
 
@@ -79,7 +81,7 @@ export interface AudioItem {
   volume: number
 }
 
-/** Pistas reservadas para fases siguientes (subtítulos y efectos). */
+/** Pista reservada para una fase siguiente (efectos). */
 export interface PlaceholderItem {
   id: string
   startMs: number
@@ -91,7 +93,7 @@ export interface Tracks {
   elements: TextItem[]
   sfx: AudioItem[]
   effects: PlaceholderItem[]
-  subtitles: PlaceholderItem[]
+  subtitles: CaptionItem[]
   music: AudioItem[]
 }
 export type TrackKind = keyof Tracks
@@ -130,6 +132,8 @@ export interface EditorProject {
   /** Volumen del audio original 0..2. */
   sourceVolume: number
   templateId: string | null
+  /** Estilo de los subtítulos (campo añadido en la fase 2; los proyectos antiguos toman el de serie). */
+  captions: CaptionStyle
 }
 
 export interface ProjectSummary {
@@ -303,6 +307,21 @@ export function validateProject(v: unknown): EditorProject {
       outline: it.outline !== false
     }
   })
+  const total = video.reduce((a, x) => a + x.durationMs, 0)
+  const subtitles = arr(t.subtitles ?? [], 'subtítulos', 2000).map((x) => {
+    const it = obj(x, 'subtítulo')
+    const base = timed(it, 'subtítulo')
+    const end = base.startMs + base.durationMs
+    const words = arr(it.words, 'palabras', 40).flatMap((w) => {
+      const o = obj(w, 'palabra')
+      const text = cleanWord(str(o.text, 'palabra', 60))
+      if (!text) return []
+      const s0 = clamp(int(o.startMs, 'palabra', 0, MAX_MS), base.startMs, end)
+      return [{ text, startMs: s0, endMs: clamp(int(o.endMs, 'palabra', 0, MAX_MS), s0, end) }]
+    })
+    if (base.startMs > total) throw new ProjectError('subtítulo fuera del vídeo')
+    return { ...base, words }
+  })
   const placeholders = (v: unknown, what: string) => arr(v ?? [], what, 500).map((x) => timed(obj(x, what), what))
   const p: EditorProject = {
     version: PROJECT_VERSION,
@@ -319,11 +338,12 @@ export function validateProject(v: unknown): EditorProject {
       elements,
       sfx: audioItems(t.sfx, 'efectos de sonido'),
       effects: placeholders(t.effects, 'efectos'),
-      subtitles: placeholders(t.subtitles, 'subtítulos'),
+      subtitles,
       music: audioItems(t.music, 'música')
     },
     sourceVolume: num(o.sourceVolume, 'volumen', 0, 2),
-    templateId: o.templateId == null ? null : str(o.templateId, 'plantilla', 60)
+    templateId: o.templateId == null ? null : str(o.templateId, 'plantilla', 60),
+    captions: validateCaptionStyle(o.captions)
   }
   return p
 }
@@ -354,6 +374,7 @@ export function createProject(id: string, name: string, source: SourceInfo, now 
     layers: [],
     tracks: { video: [{ id: newId('v'), startMs: 0, durationMs: source.durationMs, inMs: 0 }], elements: [], sfx: [], effects: [], subtitles: [], music: [] },
     sourceVolume: 1,
-    templateId: null
+    templateId: null,
+    captions: defaultCaptionStyle()
   }
 }

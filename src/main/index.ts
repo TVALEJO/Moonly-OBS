@@ -23,6 +23,8 @@ const HELP_URLS: Record<HelpTopic, string> = {
   ndiRuntime: 'https://ndi.video/tools/',
   rclone: 'https://rclone.org/install/',
   youtubeQuota: 'https://developers.google.com/youtube/v3/determine_quota_cost',
+  python: 'https://www.python.org/downloads/',
+  whisperGpu: 'https://github.com/SYSTRAN/faster-whisper#gpu',
   ffmpeg: 'https://ffmpeg.org/download.html'
 }
 
@@ -189,7 +191,18 @@ function registerIpc(c: CompanionCore): void {
     editorCancel: (id: unknown) => (c.editor.cancel(str(id, 'proyecto', 16)), null),
     editorSaveTemplate: (pid: unknown, n: unknown) => (c.editor.saveTemplate(str(pid, 'proyecto', 16), str(n, 'nombre', 60)), null),
     editorDeleteTemplate: (id: unknown) => (c.editor.deleteTemplate(str(id, 'plantilla', 40)), null),
-    editorLocateFfmpeg: () => c.editor.locateFfmpeg().then(() => null)
+    editorLocateFfmpeg: () => c.editor.locateFfmpeg().then(() => null),
+    editorTranscribe: (id: unknown, o: unknown) => {
+      const opts = (o && typeof o === 'object' ? o : {}) as Record<string, unknown>
+      return c.editor.transcribe(str(id, 'proyecto', 16), {
+        model: str(opts.model ?? 'small', 'modelo', 10) as never,
+        language: str(opts.language ?? '', 'idioma', 3),
+        lowPriority: opts.lowPriority === true
+      })
+    },
+    editorCancelTranscribe: () => (c.editor.cancelTranscribe(), null),
+    editorWhisperInstall: () => c.editor.whisper.install().then(() => null),
+    editorWhisperDetect: () => c.editor.whisper.detect().then(() => null)
   }
 
   ipcMain.handle(IPC.getState, () => c.getState())
@@ -267,6 +280,7 @@ app.whenReady().then(async () => {
       shell.showItemInFolder(p)
     },
     desktopDir: (!app.isPackaged && process.env.OC_DESKTOP) || app.getPath('desktop'),
+    resourcesDir: app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'resources'),
     videosDir: app.getPath('videos'),
     arch: process.arch
   })

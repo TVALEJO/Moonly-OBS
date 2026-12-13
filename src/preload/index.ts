@@ -66,7 +66,11 @@ const api: CompanionApi = {
   editorCancel: (id) => call('editorCancel', id),
   editorSaveTemplate: (pid, n) => call('editorSaveTemplate', pid, n),
   editorDeleteTemplate: (id) => call('editorDeleteTemplate', id),
-  editorLocateFfmpeg: () => call('editorLocateFfmpeg')
+  editorLocateFfmpeg: () => call('editorLocateFfmpeg'),
+  editorTranscribe: (id, o) => call('editorTranscribe', id, o),
+  editorCancelTranscribe: () => call('editorCancelTranscribe'),
+  editorWhisperInstall: () => call('editorWhisperInstall'),
+  editorWhisperDetect: () => call('editorWhisperDetect')
 }
 
 contextBridge.exposeInMainWorld('companion', api)

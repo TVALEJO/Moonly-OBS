@@ -1,6 +1,7 @@
 import type { SerializedError } from './errors'
 import type { FeaturesState } from '../main/hub'
-import type { EditorState } from '../main/editor/service'
+import type { EditorState, TranscribeOptions } from '../main/editor/service'
+import type { TranscribeResult } from '../main/editor/whisper'
 import type { EditorProject } from './editor/model'
 import type { CloudProviderId, Goal, MicPreset, Platform, PresetSummary, Quality, SceneTemplateResult, TransitionChoice } from './features'
 import type {
@@ -108,9 +109,13 @@ export interface CompanionApi {
   editorSaveTemplate(projectId: string, name: string): Promise<IpcRes<null>>
   editorDeleteTemplate(id: string): Promise<IpcRes<null>>
   editorLocateFfmpeg(): Promise<IpcRes<null>>
+  editorTranscribe(id: string, opts: TranscribeOptions): Promise<IpcRes<TranscribeResult>>
+  editorCancelTranscribe(): Promise<IpcRes<null>>
+  editorWhisperInstall(): Promise<IpcRes<null>>
+  editorWhisperDetect(): Promise<IpcRes<null>>
 }
 
-export type HelpTopic = 'twitchKey' | 'youtubeKey' | 'googleConsole' | 'ndiRuntime' | 'rclone' | 'youtubeQuota' | 'ffmpeg'
+export type HelpTopic = 'twitchKey' | 'youtubeKey' | 'googleConsole' | 'ndiRuntime' | 'rclone' | 'youtubeQuota' | 'ffmpeg' | 'python' | 'whisperGpu'
 
 export type IpcRes<T> = { ok: true; data: T } | { ok: false; error: SerializedError }
 

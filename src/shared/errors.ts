@@ -43,6 +43,12 @@ export type ErrorCode =
   | 'EDITOR_MEDIA'
   | 'EDITOR_BUSY'
   | 'EDITOR_RENDER_FAILED'
+  | 'EDITOR_NO_AUDIO'
+  | 'WHISPER_NO_PYTHON'
+  | 'WHISPER_INSTALL_FAILED'
+  | 'WHISPER_NOT_READY'
+  | 'WHISPER_FAILED'
+  | 'WHISPER_CANCELED'
   | 'UNKNOWN'
 
 export const USER_MESSAGES: Record<ErrorCode, string> = {
@@ -98,6 +104,12 @@ export const USER_MESSAGES: Record<ErrorCode, string> = {
   EDITOR_MEDIA: 'Ese archivo no se puede usar (formato no compatible o demasiado grande).',
   EDITOR_BUSY: 'Ya se está exportando este proyecto. Espera a que termine o cancélalo.',
   EDITOR_RENDER_FAILED: 'La exportación ha fallado. Revisa los registros para más detalle.',
+  EDITOR_NO_AUDIO: 'Este clip no tiene audio: no hay nada que transcribir.',
+  WHISPER_NO_PYTHON: 'No se encontró Python 3.9 o posterior. Instálalo desde python.org (en Windows marca "Add python.exe to PATH") y pulsa "Buscar de nuevo".',
+  WHISPER_INSTALL_FAILED: 'No se pudo instalar faster-whisper. Comprueba la conexión a internet y vuelve a intentarlo; el detalle está en los registros.',
+  WHISPER_NOT_READY: 'Los subtítulos automáticos aún no están instalados.',
+  WHISPER_FAILED: 'La transcripción ha fallado. Si es la primera vez, comprueba la conexión (hay que descargar el modelo); el detalle está en los registros.',
+  WHISPER_CANCELED: 'Transcripción cancelada.',
   UNKNOWN: 'Ocurrió un error inesperado. Revisa los registros para más detalle.'
 }
 

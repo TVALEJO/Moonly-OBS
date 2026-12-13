@@ -13,7 +13,10 @@ import { createProject, ProjectError, validateProject, validateTemplate, type Ed
 import { applyTemplate, builtInTemplates, templateFromProject } from '../../shared/editor/templates'
 import { isInside, moveIntoClips } from '../features/clips'
 import type { ScopedLogger } from '../logger'
-import { buildRenderPlan, FONT_FILE, parseProgress, proxyArgs, type VideoEncoder } from './renderPlan'
+import { buildRenderPlan, FONT_FILE, parseProgress, proxyArgs, transcribeAudioArgs, type VideoEncoder } from './renderPlan'
+import { CAPTION_FONTS, CAPTION_FONT_IDS, type CaptionFontId } from '../../shared/editor/captions'
+import { timelineDuration } from '../../shared/editor/model'
+import { WHISPER_MODELS, WhisperManager, type TranscribeResult, type WhisperModel, type WhisperState } from './whisper'
 
 export interface RenderJob {
   projectId: string
@@ -33,6 +36,16 @@ export interface EditorState {
   templates: LayoutTemplate[]
   font: boolean
   exportDir: string
+  /** Fuentes de los subtítulos disponibles (resources/fonts). */
+  captionFonts: boolean
+  whisper: WhisperState
+}
+
+export interface TranscribeOptions {
+  model: WhisperModel
+  /** '' = detectar. */
+  language: string
+  lowPriority: boolean
 }
 
 export interface EditorDeps {
@@ -44,6 +57,11 @@ export interface EditorDeps {
   ffmpegPath?: string
   ffprobePath?: string
   fontFile?: string | null
+  /** Carpeta resources de la app (fuentes OFL y transcribe.py). */
+  resourcesDir?: string
+  /** Sólo pruebas: Python con faster-whisper y carpeta de modelos ya preparados. */
+  whisperPython?: string
+  whisperModels?: string
 }
 
 export const EDITED_FOLDER = 'Editados'
@@ -132,12 +150,27 @@ export class EditorService extends EventEmitter {
   private running = new Map<string, Promise<void>>()
   private templates: LayoutTemplate[] = []
   private locating: Promise<EditorState['ffmpeg']> | null = null
+  readonly whisper: WhisperManager
+  private readonly fontsDir: string | null
+  private asrCanceled = false
 
   constructor(private readonly d: EditorDeps) {
     super()
     this.platform = d.platform ?? process.platform
     this.fontFile = d.fontFile === undefined ? defaultFontFile(this.platform) : d.fontFile
     mkdirSync(this.projectsDir, { recursive: true })
+    const res = d.resourcesDir ?? resolve(__dirname, '../../resources')
+    const fonts = join(res, 'fonts')
+    this.fontsDir = CAPTION_FONT_IDS.every((f) => existsSync(join(fonts, CAPTION_FONTS[f].file))) ? fonts : null
+    this.whisper = new WhisperManager({
+      rootDir: join(d.rootDir, 'whisper'),
+      scriptPath: join(res, 'editor', 'transcribe.py'),
+      log: d.log,
+      platform: this.platform,
+      pythonPath: d.whisperPython,
+      modelsDir: d.whisperModels
+    })
+    this.whisper.on('change', () => this.changed())
   }
 
   get projectsDir(): string {
@@ -162,7 +195,9 @@ export class EditorService extends EventEmitter {
       jobs: Object.fromEntries(Object.entries(this.jobs).map(([k, j]) => [k, { ...j, warnings: [...j.warnings] }])),
       templates: this.templates,
       font: !!this.fontFile,
-      exportDir: this.exportDir
+      exportDir: this.exportDir,
+      captionFonts: !!this.fontsDir,
+      whisper: this.whisper.state()
     }
   }
   private changed(): void {
@@ -172,6 +207,7 @@ export class EditorService extends EventEmitter {
   async start(): Promise<void> {
     this.loadSummaries()
     this.loadTemplates()
+    void this.whisper.ensureDetected().catch(() => undefined)
     await this.ensureLocated()
   }
 
@@ -184,6 +220,7 @@ export class EditorService extends EventEmitter {
   stop(): void {
     for (const p of this.procs.values()) p.kill('SIGKILL')
     this.procs.clear()
+    this.whisper.stop()
   }
 
   // ------------------------------------------------------------------ ffmpeg
@@ -364,7 +401,7 @@ export class EditorService extends EventEmitter {
   /** Archivo que sirve el protocolo oc-media://. Siempre confinado a userData/editor o Clips OBS. */
   mediaFile(kind: string, id: string, name?: string): string | null {
     try {
-      if (kind === 'font') return this.fontFile
+      if (kind === 'font') return id === 'default' ? this.fontFile : this.fontsDir && CAPTION_FONT_IDS.includes(id as CaptionFontId) ? join(this.fontsDir, CAPTION_FONTS[id as CaptionFontId].file) : null
       const dir = this.dir(id)
       if (kind === 'proxy') {
         const proxy = join(dir, 'proxy.mp4')
@@ -399,6 +436,50 @@ export class EditorService extends EventEmitter {
     return { asset: name, durationMs: info.durationMs }
   }
 
+  // ------------------------------------------------------------------ subtítulos
+
+  /**
+   * Transcribe el audio de la línea de tiempo del proyecto (tal como está guardado en disco).
+   * Devuelve las palabras con tiempos de la línea de tiempo; la interfaz crea los bloques.
+   */
+  async transcribe(id: string, o: TranscribeOptions): Promise<TranscribeResult> {
+    if (!WHISPER_MODELS.includes(o.model) || !/^([a-z]{2,3})?$/.test(o.language)) throw new AppError('INVALID_INPUT', 'opciones de transcripción')
+    await this.ensureLocated()
+    await this.whisper.ensureDetected()
+    const p = this.readProject(id)
+    if (!p.source.hasAudio) throw new AppError('EDITOR_NO_AUDIO')
+    const source = this.checkClip(p.source.clip)
+    // Si hay un juego a pantalla completa (Windows) se fuerza la baja prioridad.
+    const busy = !o.lowPriority && (await this.whisper.fullscreenBusy())
+    this.whisper.beginJob(id, o.lowPriority || busy)
+    this.asrCanceled = false
+    if (busy) this.whisper.addWarning('Hay un juego a pantalla completa: se transcribe con baja prioridad.')
+    const work = join(this.d.rootDir, 'jobs', `${id}-asr-${Date.now()}`)
+    mkdirSync(work, { recursive: true })
+    try {
+      const total = timelineDuration(p)
+      await this.spawnFfmpeg(`asr:${id}`, transcribeAudioArgs(p, source, 'audio.wav'), work, total, () => undefined)
+      const r = await this.whisper.transcribe(join(work, 'audio.wav'), { model: o.model, language: o.language, durationSec: total / 1000, lowPriority: o.lowPriority || busy })
+      this.whisper.setDone()
+      void this.whisper.detect().catch(() => undefined)
+      return r
+    } catch (e) {
+      const canceled = this.asrCanceled || (e instanceof AppError && e.code === 'WHISPER_CANCELED')
+      this.whisper.failJob(e, canceled)
+      if (canceled) throw new AppError('WHISPER_CANCELED')
+      this.d.log.error('Transcripción falló', { id, e: String(e), detail: (e as AppError).detail })
+      throw e instanceof AppError && e.code.startsWith('WHISPER') ? e : new AppError('WHISPER_FAILED', String(e))
+    } finally {
+      rmSync(work, { recursive: true, force: true })
+    }
+  }
+
+  cancelTranscribe(): void {
+    this.asrCanceled = true
+    for (const [k, p] of this.procs) if (k.startsWith('asr:')) p.kill('SIGKILL')
+    this.whisper.cancel()
+  }
+
   // ------------------------------------------------------------------ render
 
   async render(id: string): Promise<RenderJob> {
@@ -409,7 +490,7 @@ export class EditorService extends EventEmitter {
     const source = this.checkClip(p.source.clip)
     const work = join(this.d.rootDir, 'jobs', `${id}-${Date.now()}`)
     mkdirSync(work, { recursive: true })
-    const plan = buildRenderPlan(p, { sourcePath: source, assetPath: (a) => join(this.assetsDir(id), a), hasFont: !!this.fontFile, encoder: tools.encoder, outPath: 'out.mp4' })
+    const plan = buildRenderPlan(p, { sourcePath: source, assetPath: (a) => join(this.assetsDir(id), a), hasFont: !!this.fontFile, fontsDir: this.fontsDir, encoder: tools.encoder, outPath: 'out.mp4' })
     for (const f of plan.files) writeFileSync(join(work, f.name), f.content, 'utf8')
     if (this.fontFile && p.tracks.elements.length) copyFileSync(this.fontFile, join(work, FONT_FILE))
     const job: RenderJob = { projectId: id, status: 'running', progress: 0, output: null, error: null, warnings: plan.warnings, startedAt: Date.now() }
