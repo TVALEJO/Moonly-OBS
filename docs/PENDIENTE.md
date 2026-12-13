@@ -8,6 +8,10 @@
 - [x] **Fase 4:** plantillas de escenas, micrófono guiado, transiciones, backups.
 - [x] **Fase 5:** gestor de plugins con catálogo verificado.
 - [x] **Fase 6:** pantalla principal final, empaquetado .dmg universal y .exe, CI.
+- [x] **Editor, Fase 1:** editor base (proyecto JSON, proxy, plantillas, línea de tiempo, deshacer/rehacer, export MP4).
+- [ ] **Editor, Fase 2:** subtítulos con marcas de tiempo por palabra (faster-whisper u otra opción local), estilos y ASS/libass con fuentes OFL.
+- [ ] **Editor, Fase 3:** momentos automáticos en grabaciones largas (picos de audio, palabras clave, cambios de escena).
+- [ ] **Editor, Fase 4:** detección de cámara con OpenCV, efectos (zoom, flash, vibración), ducking de la música, exportación por lotes con presets.
 
 ## Verificado en este entorno
 
@@ -46,3 +50,18 @@
 - El test de red mide el throughput TCP. NDI usa sobre todo TCP (o multicast/RUDP según configuración), así que la cifra es orientativa.
 - La “Salida principal NDI” y las fuentes NDI|HX no se gestionan.
 - RTMP local no está implementado (ver DECISIONES #4).
+
+## Editor de clips (Fase 1)
+
+**Verificado:**
+- 17 tests: geometría con fixtures calculadas a mano, plan de render, validación y seguridad, línea de tiempo, deshacer/rehacer, imán y Range.
+- 4 tests de render real con ffmpeg 9.0.2 sobre un vídeo sintético (lavfi). Comprueban con ffprobe que sale 1080×1920 y con la duración de la línea de tiempo. Comparan más de 500 píxeles del MP4 con lo que dice la geometría de la vista previa. Incluyen el flujo abrir → plantilla → editar → deshacer → cerrar y reabrir → exportar.
+- En la app real, manejada por CDP: plantilla *Cámara circular*, un texto y exportación desde la interfaz. La captura de la vista previa y el fotograma del MP4 en el mismo instante coinciden en posición, círculo, texto y desenfoque. Los colores de la captura difieren solo porque se toma en el espacio de color de la pantalla (Display P3).
+
+**Limitaciones:**
+- Los textos son de una sola línea y usan Arial Black del sistema. En Linux, o si falta la fuente, no se exportan (la app lo avisa).
+- El desenfoque de la vista previa (gaussiano del canvas) aproxima el `boxblur` de dos pasadas de ffmpeg; no es idéntico píxel a píxel.
+- Las zonas seguras son una guía aproximada, no las medidas oficiales de cada red.
+- Las pistas *Efectos* y *Subtítulos* existen en el proyecto pero quedan para las fases 2 y 4 del editor.
+- El render usa `libx264` si está disponible; si no, VideoToolbox en Mac o Media Foundation en Windows (`h264_mf` no se ha probado en una PC Windows real).
+- No se ha probado con clips de OBS en formato `hybrid_mp4` reales ni con VFR. ffprobe y `fps=` deberían cubrirlos.

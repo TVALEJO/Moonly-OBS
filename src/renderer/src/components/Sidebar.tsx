@@ -2,7 +2,7 @@ import type { AppState } from '@shared/state'
 import { Tile, type GlyphName } from './icons'
 import { Pill } from './ui'
 
-export type View = 'home' | 'wizard' | 'link' | 'clips' | 'scenes' | 'plugins' | 'nettest' | 'settings'
+export type View = 'home' | 'wizard' | 'link' | 'clips' | 'editor' | 'scenes' | 'plugins' | 'nettest' | 'settings'
 
 interface Item {
   id: View
@@ -14,6 +14,7 @@ const BROADCAST: Item[] = [
   { id: 'home', label: 'Inicio', icon: 'home' },
   { id: 'wizard', label: 'Asistente', icon: 'wand' },
   { id: 'clips', label: 'Clips', icon: 'clip' },
+  { id: 'editor', label: 'Editor', icon: 'film' },
   { id: 'scenes', label: 'Escenas y audio', icon: 'scenes' },
   { id: 'plugins', label: 'Plugins', icon: 'puzzle' }
 ]
@@ -39,6 +40,7 @@ export function Sidebar({ state, view, onView }: { state: AppState; view: View; 
       <Tile name={i.icon} size={26} inactive={i.id !== view} />
       <span className="nav-label">{i.label}</span>
       {i.id === 'clips' && role === 'broadcast' && state.features.uploads.some((u) => u.status === 'uploading') && <span className="chip chip-accent">Subiendo</span>}
+      {i.id === 'editor' && Object.values(state.editor.jobs).some((j) => j.status === 'running') && <span className="chip chip-accent">Exportando</span>}
       {i.id === 'plugins' && state.features.plugins.items.some((p) => p.state === 'update_available') && <span className="chip chip-accent">Nuevo</span>}
     </button>
   )

@@ -1,6 +1,7 @@
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { app, BrowserWindow, dialog, globalShortcut, ipcMain, safeStorage, shell } from 'electron'
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, protocol, safeStorage, shell } from 'electron'
+import { registerMediaProtocol, MEDIA_SCHEME } from './editor/protocol'
 import { OBSWebSocket } from 'obs-websocket-js/json'
 import { AppError, serializeError } from '@shared/errors'
 import { IPC, type AppState } from '@shared/state'
@@ -21,7 +22,8 @@ const HELP_URLS: Record<HelpTopic, string> = {
   googleConsole: 'https://console.cloud.google.com/apis/credentials',
   ndiRuntime: 'https://ndi.video/tools/',
   rclone: 'https://rclone.org/install/',
-  youtubeQuota: 'https://developers.google.com/youtube/v3/determine_quota_cost'
+  youtubeQuota: 'https://developers.google.com/youtube/v3/determine_quota_cost',
+  ffmpeg: 'https://ffmpeg.org/download.html'
 }
 
 const PLATFORMS = ['twitch', 'youtube', 'custom_rtmp', 'custom_srt']
@@ -41,6 +43,9 @@ function optPlatform(v: unknown): any {
 
 // Sólo en desarrollo: carpeta de datos aislada y captura automática (test de humo).
 if (!app.isPackaged && process.env.OC_USER_DATA) app.setPath('userData', process.env.OC_USER_DATA)
+
+// Protocolo propio de sólo lectura para que el editor reproduzca proxies y audios (con Range).
+protocol.registerSchemesAsPrivileged([{ scheme: MEDIA_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }])
 
 if (!app.requestSingleInstanceLock()) {
   app.quit()
@@ -80,6 +85,8 @@ function createWindow(): void {
   if (shot) {
     win.webContents.once('did-finish-load', () => {
       setTimeout(async () => {
+        if (process.env.OC_SCROLL) await win!.webContents.executeJavaScript(`document.querySelector('.content')?.scrollTo(0, ${Number(process.env.OC_SCROLL)})`)
+        await new Promise((r) => setTimeout(r, 300))
         const img = await win!.webContents.capturePage()
         const { writeFileSync } = await import('node:fs')
         writeFileSync(shot, img.toPNG())
@@ -94,7 +101,7 @@ function createWindow(): void {
     if (!url.startsWith('file://') && !url.startsWith(process.env.ELECTRON_RENDERER_URL ?? '\u0000')) e.preventDefault()
   })
   if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) void win.loadURL(process.env.ELECTRON_RENDERER_URL)
-  else void win.loadFile(join(here, '../renderer/index.html'), !app.isPackaged && process.env.OC_VIEW ? { hash: `view=${process.env.OC_VIEW}` } : undefined)
+  else void win.loadFile(join(here, '../renderer/index.html'), !app.isPackaged && process.env.OC_VIEW ? { hash: `view=${process.env.OC_VIEW}${process.env.OC_EDIT ? `&edit=${encodeURIComponent(process.env.OC_EDIT)}` : ''}` } : undefined)
 }
 
 type Handler = (...args: any[]) => Promise<unknown> | unknown
@@ -166,7 +173,23 @@ function registerIpc(c: CompanionCore): void {
     installPlugin: (id: unknown) => h.installPlugin(str(id, 'plugin', 40)).then(() => null),
     rollbackPlugin: (id: unknown) => h.rollbackPlugin(str(id, 'plugin', 40)).then(() => null),
     uninstallPlugin: (id: unknown) => h.uninstallPlugin(str(id, 'plugin', 40)).then(() => null),
-    openPluginPage: (id: unknown) => h.openPluginPage(str(id, 'plugin', 40)).then(() => null)
+    openPluginPage: (id: unknown) => h.openPluginPage(str(id, 'plugin', 40)).then(() => null),
+    // ---- Editor de clips (el proyecto se valida entero en EditorService.save)
+    editorOpen: (f: unknown) => c.editor.open(str(f, 'clip', 4096)),
+    editorLoad: (id: unknown) => c.editor.load(str(id, 'proyecto', 16)),
+    editorSave: (p: unknown) => c.editor.save(p),
+    editorImportAudio: async (id: unknown) => {
+      const pid = str(id, 'proyecto', 16)
+      c.editor.load(pid)
+      const r = await dialog.showOpenDialog(win!, { title: 'Elige un audio', properties: ['openFile'], filters: [{ name: 'Audio', extensions: ['mp3', 'wav', 'm4a', 'aac', 'ogg', 'flac', 'opus'] }] })
+      if (r.canceled || !r.filePaths[0]) return null
+      return c.editor.importAudio(pid, r.filePaths[0])
+    },
+    editorRender: (id: unknown) => c.editor.render(str(id, 'proyecto', 16)).then(() => null),
+    editorCancel: (id: unknown) => (c.editor.cancel(str(id, 'proyecto', 16)), null),
+    editorSaveTemplate: (pid: unknown, n: unknown) => (c.editor.saveTemplate(str(pid, 'proyecto', 16), str(n, 'nombre', 60)), null),
+    editorDeleteTemplate: (id: unknown) => (c.editor.deleteTemplate(str(id, 'plantilla', 40)), null),
+    editorLocateFfmpeg: () => c.editor.locateFfmpeg().then(() => null)
   }
 
   ipcMain.handle(IPC.getState, () => c.getState())
@@ -243,11 +266,12 @@ app.whenReady().then(async () => {
     openPath: async (p) => {
       shell.showItemInFolder(p)
     },
-    desktopDir: app.getPath('desktop'),
+    desktopDir: (!app.isPackaged && process.env.OC_DESKTOP) || app.getPath('desktop'),
     videosDir: app.getPath('videos'),
     arch: process.arch
   })
   registerIpc(core)
+  registerMediaProtocol(core.editor)
   createWindow()
   await core.start().catch((e) => log.error('Error en arranque', { e: String(e) }))
   app.on('activate', () => {

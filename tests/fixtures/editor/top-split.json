@@ -1,0 +1,10 @@
+{
+  "description": "Fuente 1280x720 con cámara en el cuadrante superior derecho y plantilla Top Split. Las colocaciones esperadas están calculadas a mano (cover centrado, valores pares).",
+  "template": "top-split",
+  "source": { "clip": "/x/Clips OBS/fixture.mp4", "width": 1280, "height": 720, "durationMs": 2000, "fps": 30, "hasAudio": true },
+  "regions": { "gameplay": { "x": 0, "y": 0, "w": 1, "h": 1 }, "camera": { "x": 0.5, "y": 0, "w": 0.5, "h": 0.5 } },
+  "expected": [
+    { "source": "camera", "crop": { "x": 706, "y": 0, "w": 506, "h": 360 }, "out": { "x": 0, "y": 0, "w": 1080, "h": 768 } },
+    { "source": "gameplay", "crop": { "x": 302, "y": 0, "w": 676, "h": 720 }, "out": { "x": 0, "y": 768, "w": 1080, "h": 1152 } }
+  ]
+}

@@ -41,6 +41,15 @@ export type GlyphName =
   | 'external'
   | 'keyboard'
   | 'shield'
+  | 'scissors'
+  | 'undo'
+  | 'redo'
+  | 'text'
+  | 'music'
+  | 'magnet'
+  | 'film'
+  | 'pause'
+  | 'plus'
 
 const PATHS: Record<GlyphName, ReactNode> = {
   game: (
@@ -171,7 +180,33 @@ const PATHS: Record<GlyphName, ReactNode> = {
       <path d="M12 3.2 5 5.8v5.4c0 4.4 3 8 7 9.6 4-1.6 7-5.2 7-9.6V5.8l-7-2.6Z" />
       <path d="m9 12 2.2 2.2L15.5 10" />
     </>
-  )
+  ),
+  scissors: (
+    <>
+      <circle cx="6.5" cy="6.5" r="2.7" />
+      <circle cx="6.5" cy="17.5" r="2.7" />
+      <path d="M8.6 8.3 19.5 18.5M8.6 15.7 19.5 5.5" />
+    </>
+  ),
+  undo: <path d="M9 14.5 4.5 10 9 5.5M4.5 10h10a5 5 0 0 1 0 10H11" />,
+  redo: <path d="m15 14.5 4.5-4.5L15 5.5M19.5 10h-10a5 5 0 0 0 0 10H13" />,
+  text: <path d="M5 6.5V4.5h14v2M12 4.5v15M9 19.5h6" />,
+  music: (
+    <>
+      <path d="M9 18V5.5l11-2V16" />
+      <circle cx="6.5" cy="18" r="2.5" />
+      <circle cx="17.5" cy="16" r="2.5" />
+    </>
+  ),
+  magnet: <path d="M5 4.5h4v7a3 3 0 0 0 6 0v-7h4v7a7 7 0 0 1-14 0v-7ZM5 8.5h4M15 8.5h4" />,
+  film: (
+    <>
+      <rect x="6" y="2.8" width="12" height="18.4" rx="2.4" />
+      <path d="M6 7h2.5M6 12h2.5M6 17h2.5M15.5 7H18M15.5 12H18M15.5 17H18M10.5 9.5v5l4-2.5-4-2.5Z" />
+    </>
+  ),
+  pause: <path d="M8.5 5.5v13M15.5 5.5v13" />,
+  plus: <path d="M12 5v14M5 12h14" />
 }
 
 export function Glyph({ name, size = 24, className }: { name: GlyphName; size?: number; className?: string }) {

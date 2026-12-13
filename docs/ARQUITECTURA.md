@@ -43,11 +43,19 @@
 | `plugins/catalog.ts` | Validación del catálogo JSON versionado, comparación de versiones y compatibilidad con la versión de OBS. |
 | `plugins/installer.ts` | Descarga con sha256, extracción (`pkgutil`/`tar`), instalación con copia previa, deshacer, desinstalar y quitar cuarentena en Mac. |
 
+| `editor/service.ts` | Editor de clips: proyectos (JSON validado), proxy de 540p, importación de audio, render en segundo plano con progreso y plantillas del usuario. Localiza ffmpeg/ffprobe (≥ 7). |
+| `editor/renderPlan.ts` | `buildRenderPlan(project)`, pura: argumentos de ffmpeg y grafo para `-/filter_complex` (trim/concat, crop/scale, boxblur, máscara circular con geq, drawtext, amix). |
+| `editor/protocol.ts` | Protocolo `oc-media://` de sólo lectura con Range, para proxies, audios y la fuente de texto. |
+
+Compartido (`src/shared/editor`): `model.ts` (proyecto versionado y su validación), `geometry.ts` (colocaciones en píxeles que usan a la vez la vista previa y el render), `templates.ts` (plantillas y operaciones de línea de tiempo) e `history.ts` (deshacer/rehacer e imán).
+
 ## Flujos de las fases 2–5
 
 - **Asistente:** `buildPreset` → perfil *OBS Companion* → parámetros → recarga del perfil → servicio de streaming con la key desde `safeStorage` → replay buffer.
 - **Clip:** atajo global (o petición desde la PC de juego, que sube `clipRequests` en su `/status`) → `SaveReplayBuffer` → evento `ReplayBufferSaved` → se mueve a *Clips OBS* → si la subida automática está activa, entra en la cola.
 - **Plugins:** catálogo empaquetado (`resources/plugins-catalog.json`, generado por `scripts/update-catalog.mjs`) → estado por plugin según lo instalado en disco → instalar/actualizar con OBS cerrado.
+
+- **Editor:** *Editar* en un clip → `EditorService.open` (ffprobe, proyecto nuevo con la plantilla Desenfoque y proxy de 540p en segundo plano) → la vista previa dibuja en canvas con `composition()` → autoguardado validado → *Exportar*: `buildRenderPlan` → ffmpeg en una carpeta de trabajo con nombres simples → `Clips OBS/Editados/<nombre> (vertical).mp4`.
 
 ## Empaquetado
 

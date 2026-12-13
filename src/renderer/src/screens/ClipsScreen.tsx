@@ -9,12 +9,12 @@ import { useAction } from '../store'
 const HOTKEYS = ['CommandOrControl+Alt+C', 'CommandOrControl+Shift+C', 'F9', 'F10', 'CommandOrControl+Alt+S']
 const SECONDS = [15, 30, 60, 120]
 
-export function ClipsScreen({ state }: { state: AppState }) {
+export function ClipsScreen({ state, onEdit }: { state: AppState; onEdit?: (clip: string) => void }) {
   const game = state.settings.role === 'game'
   return (
     <div className="grid">
       <HotkeyCard state={state} />
-      {!game && <ClipListCard state={state} />}
+      {!game && <ClipListCard state={state} onEdit={onEdit} />}
       {!game && <CloudCard state={state} />}
       {!game && <QueueCard state={state} />}
     </div>
@@ -54,7 +54,7 @@ function HotkeyCard({ state }: { state: AppState }) {
   )
 }
 
-function ClipListCard({ state }: { state: AppState }) {
+function ClipListCard({ state, onEdit }: { state: AppState; onEdit?: (clip: string) => void }) {
   const f = state.features
   const up = useAction(window.companion.uploadClip)
   const canUpload = state.settings.cloud.provider !== 'none'
@@ -84,6 +84,11 @@ function ClipListCard({ state }: { state: AppState }) {
               </span>
               <span className="muted small">{fmtBytes(c.size)}</span>
               <span className="muted small">{fmtDate(c.createdAt)}</span>
+              {onEdit && (
+                <Button variant="ghost" size="sm" icon="scissors" onClick={() => onEdit(c.file)}>
+                  Editar
+                </Button>
+              )}
               <button className="icon-btn" title="Mostrar en la carpeta" aria-label="Mostrar en la carpeta" onClick={() => void window.companion.revealClip(c.file)}>
                 <Glyph name="folder" size={16} />
               </button>

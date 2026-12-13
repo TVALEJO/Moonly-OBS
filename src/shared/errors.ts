@@ -36,6 +36,13 @@ export type ErrorCode =
   | 'PLUGIN_INCOMPATIBLE'
   | 'PLUGIN_INSTALL_FAILED'
   | 'PLUGIN_NO_BACKUP'
+  | 'FFMPEG_MISSING'
+  | 'FFMPEG_OLD'
+  | 'EDITOR_NOT_FOUND'
+  | 'EDITOR_INVALID'
+  | 'EDITOR_MEDIA'
+  | 'EDITOR_BUSY'
+  | 'EDITOR_RENDER_FAILED'
   | 'UNKNOWN'
 
 export const USER_MESSAGES: Record<ErrorCode, string> = {
@@ -84,6 +91,13 @@ export const USER_MESSAGES: Record<ErrorCode, string> = {
   PLUGIN_INCOMPATIBLE: 'Este plugin no es compatible con tu versión de OBS o con este sistema.',
   PLUGIN_INSTALL_FAILED: 'No se pudo instalar el plugin. Dejé todo como estaba.',
   PLUGIN_NO_BACKUP: 'No hay una versión anterior guardada a la que volver.',
+  FFMPEG_MISSING: 'El editor necesita ffmpeg y no lo encuentro. Instálalo (ffmpeg.org) y pulsa "Buscar de nuevo".',
+  FFMPEG_OLD: 'Tu ffmpeg es demasiado antiguo para el editor. Instala la versión 7 o posterior.',
+  EDITOR_NOT_FOUND: 'No encuentro ese proyecto o clip. Puede que se haya movido o borrado.',
+  EDITOR_INVALID: 'El proyecto tiene datos no válidos y no se ha guardado.',
+  EDITOR_MEDIA: 'Ese archivo no se puede usar (formato no compatible o demasiado grande).',
+  EDITOR_BUSY: 'Ya se está exportando este proyecto. Espera a que termine o cancélalo.',
+  EDITOR_RENDER_FAILED: 'La exportación ha fallado. Revisa los registros para más detalle.',
   UNKNOWN: 'Ocurrió un error inesperado. Revisa los registros para más detalle.'
 }
 

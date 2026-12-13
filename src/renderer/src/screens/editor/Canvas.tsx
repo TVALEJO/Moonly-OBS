@@ -1,0 +1,316 @@
+/**
+ * Vista previa 9:16 y vista de la fuente. Dibujan con `composition()`, la MISMA función que usa
+ * buildRenderPlan, así que lo que ves es lo que se exporta.
+ */
+import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
+import { composition, type Placement } from '@shared/editor/geometry'
+import { rectGuides, resizeRect, snapRectMove } from '@shared/editor/history'
+import { CANVAS, clamp, type EditorProject, type Layer, type Rect } from '@shared/editor/model'
+
+export const FONT_FAMILY = 'OCEditorFont'
+const PREVIEW_SCALE = 0.5 // lienzo interno 540×960
+
+/** Arrastre con captura de puntero: dx/dy en píxeles de pantalla desde el inicio. */
+export function startDrag(e: RPointerEvent, onMove: (dx: number, dy: number, ev: PointerEvent) => void, onEnd?: () => void): void {
+  e.preventDefault()
+  e.stopPropagation()
+  const el = e.currentTarget as HTMLElement
+  const x0 = e.clientX
+  const y0 = e.clientY
+  el.setPointerCapture(e.pointerId)
+  const move = (ev: PointerEvent) => onMove(ev.clientX - x0, ev.clientY - y0, ev)
+  const up = () => {
+    el.removeEventListener('pointermove', move)
+    el.removeEventListener('pointerup', up)
+    el.removeEventListener('pointercancel', up)
+    onEnd?.()
+  }
+  el.addEventListener('pointermove', move)
+  el.addEventListener('pointerup', up)
+  el.addEventListener('pointercancel', up)
+}
+
+let fontPromise: Promise<boolean> | null = null
+/** Carga la misma fuente que usa ffmpeg (drawtext) para que el texto mida igual. */
+export function loadEditorFont(): Promise<boolean> {
+  fontPromise ??= new FontFace(FONT_FAMILY, 'url(oc-media://font/default)')
+    .load()
+    .then((f) => {
+      document.fonts.add(f)
+      return true
+    })
+    .catch(() => false)
+  return fontPromise
+}
+
+function drawPlacement(ctx: CanvasRenderingContext2D, video: HTMLVideoElement, pl: Placement, kx: number, ky: number): void {
+  const { crop, out } = pl
+  ctx.save()
+  if (pl.shape === 'circle') {
+    ctx.beginPath()
+    ctx.ellipse(out.x + out.w / 2, out.y + out.h / 2, out.w / 2, out.h / 2, 0, 0, Math.PI * 2)
+    ctx.clip()
+  }
+  ctx.drawImage(video, crop.x * kx, crop.y * ky, crop.w * kx, crop.h * ky, out.x, out.y, out.w, out.h)
+  ctx.restore()
+}
+
+let offscreen: HTMLCanvasElement | null = null
+/**
+ * Fondo desenfocado como lo hace ffmpeg (boxblur repite el píxel del borde): se pinta en un lienzo
+ * auxiliar con los bordes extendidos y luego se desenfoca, así los bordes no se oscurecen.
+ */
+function drawBlurredBackground(ctx: CanvasRenderingContext2D, video: HTMLVideoElement, pl: Placement, kx: number, ky: number, sigma: number): void {
+  const cw = ctx.canvas.width
+  const ch = ctx.canvas.height
+  const m = Math.ceil(sigma * 3) + 1
+  offscreen ??= document.createElement('canvas')
+  if (offscreen.width !== cw + 2 * m || offscreen.height !== ch + 2 * m) {
+    offscreen.width = cw + 2 * m
+    offscreen.height = ch + 2 * m
+  }
+  const o = offscreen.getContext('2d')!
+  const { crop } = pl
+  o.drawImage(video, crop.x * kx, crop.y * ky, crop.w * kx, crop.h * ky, m, m, cw, ch)
+  o.drawImage(offscreen, m, m, 1, ch, 0, m, m, ch)
+  o.drawImage(offscreen, m + cw - 1, m, 1, ch, m + cw, m, m, ch)
+  o.drawImage(offscreen, 0, m, cw + 2 * m, 1, 0, 0, cw + 2 * m, m)
+  o.drawImage(offscreen, 0, m + ch - 1, cw + 2 * m, 1, 0, m + ch, cw + 2 * m, m)
+  ctx.save()
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  ctx.filter = `blur(${sigma}px)`
+  ctx.drawImage(offscreen, -m, -m)
+  ctx.restore()
+}
+
+/** Dibuja un fotograma de la composición en un canvas de 1080×1920 × PREVIEW_SCALE. */
+export function drawComposition(ctx: CanvasRenderingContext2D, video: HTMLVideoElement | null, p: EditorProject, tMs: number, fontOk: boolean): void {
+  const comp = composition(p)
+  ctx.setTransform(PREVIEW_SCALE, 0, 0, PREVIEW_SCALE, 0, 0)
+  ctx.fillStyle = comp.background.kind === 'color' ? comp.background.color : '#000'
+  ctx.fillRect(0, 0, CANVAS.width, CANVAS.height)
+  const ready = !!video && video.readyState >= 2 && video.videoWidth > 0
+  if (ready) {
+    const kx = video.videoWidth / p.source.width
+    const ky = video.videoHeight / p.source.height
+    if (comp.background.kind === 'blur') drawBlurredBackground(ctx, video, comp.background.placement, kx, ky, comp.background.blur.previewPx * PREVIEW_SCALE)
+    for (const l of comp.layers) drawPlacement(ctx, video, l, kx, ky)
+  }
+  for (const t of comp.texts) {
+    if (tMs < t.startMs || tMs >= t.endMs) continue
+    ctx.font = `${t.fontPx}px ${fontOk ? FONT_FAMILY : '"Arial Black", sans-serif'}`
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'alphabetic'
+    const y = t.cy + Math.round(t.fontPx * 0.35)
+    if (t.outlinePx) {
+      ctx.lineJoin = 'round'
+      ctx.lineWidth = t.outlinePx * 2
+      ctx.strokeStyle = '#000'
+      ctx.strokeText(t.text, t.cx, y)
+    }
+    ctx.fillStyle = t.color
+    ctx.fillText(t.text, t.cx, y)
+  }
+}
+
+type Sel = { kind: 'layer' | 'text'; id: string } | null
+
+export function Preview(props: {
+  project: EditorProject
+  video: HTMLVideoElement | null
+  timeMs: number
+  fontOk: boolean
+  magnet: boolean
+  safeZones: boolean
+  lockAspect: boolean
+  selected: Sel
+  onSelect: (s: Sel) => void
+  onChange: (p: EditorProject, key: string) => void
+}) {
+  const { project: p } = props
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const box = useRef<HTMLDivElement>(null)
+  const [guides, setGuides] = useState<{ gx: number | null; gy: number | null }>({ gx: null, gy: null })
+  const latest = useRef(props)
+  latest.current = props
+
+  // Bucle de dibujo: siempre el último proyecto y el fotograma actual del vídeo.
+  useEffect(() => {
+    let raf = 0
+    const loop = () => {
+      const ctx = canvas.current?.getContext('2d')
+      const l = latest.current
+      if (ctx) drawComposition(ctx, l.video, l.project, l.timeMs, l.fontOk)
+      raf = requestAnimationFrame(loop)
+    }
+    raf = requestAnimationFrame(loop)
+    return () => cancelAnimationFrame(raf)
+  }, [])
+
+  const size = () => box.current?.getBoundingClientRect() ?? { width: 1, height: 1 }
+
+  const dragLayer = (e: RPointerEvent, layer: Layer, mode: 'move' | 'resize') => {
+    props.onSelect({ kind: 'layer', id: layer.id })
+    const start = layer.rect
+    const others = p.layers.filter((l) => l.id !== layer.id && l.visible).map((l) => l.rect)
+    const g = rectGuides(others)
+    const thr = props.magnet ? 0.015 : 0
+    startDrag(
+      e,
+      (dx, dy, ev) => {
+        const { width, height } = size()
+        const nx = dx / width
+        const ny = dy / height
+        let rect: Rect
+        if (mode === 'move') {
+          const r = snapRectMove({ ...start, x: start.x + nx, y: start.y + ny }, g, thr)
+          rect = r.rect
+          setGuides({ gx: r.gx, gy: r.gy })
+        } else {
+          const aspect = props.lockAspect !== ev.shiftKey ? start.w / start.h : layer.shape === 'circle' ? start.w / start.h : null
+          rect = resizeRect(start, nx, ny, { aspect, guides: g, threshold: thr })
+        }
+        const cur = latest.current.project
+        latest.current.onChange({ ...cur, layers: cur.layers.map((l) => (l.id === layer.id ? { ...l, rect } : l)) }, `${mode}:${layer.id}`)
+      },
+      () => setGuides({ gx: null, gy: null })
+    )
+  }
+
+  const dragText = (e: RPointerEvent, id: string) => {
+    props.onSelect({ kind: 'text', id })
+    const t0 = p.tracks.elements.find((t) => t.id === id)!
+    startDrag(
+      e,
+      (dx, dy) => {
+        const { width, height } = size()
+        let x = clamp(t0.x + dx / width, 0, 1)
+        let y = clamp(t0.y + dy / height, 0, 1)
+        if (props.magnet && Math.abs(x - 0.5) < 0.015) x = 0.5
+        if (props.magnet && Math.abs(y - 0.5) < 0.01) y = 0.5
+        setGuides({ gx: x === 0.5 ? 0.5 : null, gy: y === 0.5 ? 0.5 : null })
+        const cur = latest.current.project
+        latest.current.onChange({ ...cur, tracks: { ...cur.tracks, elements: cur.tracks.elements.map((t) => (t.id === id ? { ...t, x, y } : t)) } }, `text:${id}`)
+      },
+      () => setGuides({ gx: null, gy: null })
+    )
+  }
+
+  const pct = (v: number) => `${v * 100}%`
+  const visibleTexts = p.tracks.elements.filter((t) => props.timeMs >= t.startMs && props.timeMs < t.startMs + t.durationMs)
+
+  return (
+    <div className="ed-preview" ref={box} onPointerDown={() => props.onSelect(null)}>
+      <canvas ref={canvas} width={CANVAS.width * PREVIEW_SCALE} height={CANVAS.height * PREVIEW_SCALE} aria-label="Vista previa vertical" />
+      {props.safeZones && (
+        <div className="ed-safe" aria-hidden>
+          <span className="ed-safe-top" />
+          <span className="ed-safe-bottom" />
+          <span className="ed-safe-right" />
+        </div>
+      )}
+      {p.layers
+        .filter((l) => l.visible && p.regions[l.source])
+        .map((l) => {
+          const on = props.selected?.kind === 'layer' && props.selected.id === l.id
+          return (
+            <div
+              key={l.id}
+              className={`ed-box ${on ? 'ed-box-on' : ''} ${l.shape === 'circle' ? 'ed-box-circle' : ''}`}
+              style={{ left: pct(l.rect.x), top: pct(l.rect.y), width: pct(l.rect.w), height: pct(l.rect.h) }}
+              onPointerDown={(e) => dragLayer(e, l, 'move')}
+              title={l.source === 'camera' ? 'Cámara' : 'Juego'}
+            >
+              <span className="ed-box-label">{l.source === 'camera' ? 'Cámara' : 'Juego'}</span>
+              <span className="ed-handle" onPointerDown={(e) => dragLayer(e, l, 'resize')} />
+            </div>
+          )
+        })}
+      {visibleTexts.map((t) => (
+        <div
+          key={t.id}
+          className={`ed-text ${props.selected?.kind === 'text' && props.selected.id === t.id ? 'ed-box-on' : ''}`}
+          style={{ left: pct(t.x), top: pct(t.y), fontSize: `${t.size * 100}cqh` }}
+          onPointerDown={(e) => dragText(e, t.id)}
+        >
+          <span>{t.text || ' '}</span>
+        </div>
+      ))}
+      {guides.gx !== null && <span className="ed-guide ed-guide-v" style={{ left: pct(guides.gx) }} />}
+      {guides.gy !== null && <span className="ed-guide ed-guide-h" style={{ top: pct(guides.gy) }} />}
+    </div>
+  )
+}
+
+/** Fotograma completo del original con las zonas "Juego" y "Cámara". */
+export function SourceView(props: {
+  project: EditorProject
+  video: HTMLVideoElement | null
+  magnet: boolean
+  lockAspect: boolean
+  onChange: (p: EditorProject, key: string) => void
+}) {
+  const { project: p } = props
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const box = useRef<HTMLDivElement>(null)
+  const latest = useRef(props)
+  latest.current = props
+  const W = 480
+  const H = Math.round((W * p.source.height) / p.source.width)
+
+  useEffect(() => {
+    let raf = 0
+    const loop = () => {
+      const ctx = canvas.current?.getContext('2d')
+      const v = latest.current.video
+      if (ctx) {
+        ctx.fillStyle = '#000'
+        ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height)
+        if (v && v.readyState >= 2) ctx.drawImage(v, 0, 0, ctx.canvas.width, ctx.canvas.height)
+      }
+      raf = requestAnimationFrame(loop)
+    }
+    raf = requestAnimationFrame(loop)
+    return () => cancelAnimationFrame(raf)
+  }, [])
+
+  const drag = (e: RPointerEvent, which: 'gameplay' | 'camera', mode: 'move' | 'resize') => {
+    const start = p.regions[which]!
+    const other = p.regions[which === 'gameplay' ? 'camera' : 'gameplay']
+    const g = rectGuides(other ? [other] : [])
+    const thr = props.magnet ? 0.015 : 0
+    startDrag(e, (dx, dy, ev) => {
+      const r = box.current!.getBoundingClientRect()
+      let rect: Rect
+      if (mode === 'move') {
+        rect = snapRectMove({ ...start, x: start.x + dx / r.width, y: start.y + dy / r.height }, g, thr).rect
+        rect.x = clamp(rect.x, 0, 1 - rect.w)
+        rect.y = clamp(rect.y, 0, 1 - rect.h)
+      } else {
+        // La relación de aspecto se mide en píxeles del original.
+        const pxAspect = (start.w * p.source.width) / (start.h * p.source.height)
+        const lock = props.lockAspect !== ev.shiftKey
+        rect = resizeRect(start, dx / r.width, dy / r.height, { aspect: lock ? (pxAspect * p.source.height) / p.source.width : null, guides: g, threshold: thr, maxW: 1 - start.x, maxH: 1 - start.y })
+      }
+      const cur = latest.current.project
+      latest.current.onChange({ ...cur, regions: { ...cur.regions, [which]: rect } }, `region:${which}:${mode}`)
+    })
+  }
+
+  const pct = (v: number) => `${v * 100}%`
+  return (
+    <div className="ed-source" ref={box} style={{ aspectRatio: `${p.source.width} / ${p.source.height}` }}>
+      <canvas ref={canvas} width={W} height={H} aria-label="Vídeo original" />
+      {(['gameplay', 'camera'] as const).map((k) => {
+        const r = p.regions[k]
+        if (!r) return null
+        return (
+          <div key={k} className={`ed-region ed-region-${k}`} style={{ left: pct(r.x), top: pct(r.y), width: pct(r.w), height: pct(r.h) }} onPointerDown={(e) => drag(e, k, 'move')}>
+            <span className="ed-box-label">{k === 'camera' ? 'Cámara' : 'Gameplay'}</span>
+            <span className="ed-handle" onPointerDown={(e) => drag(e, k, 'resize')} />
+          </div>
+        )
+      })}
+    </div>
+  )
+}

@@ -57,7 +57,16 @@ const api: CompanionApi = {
   installPlugin: (id) => call('installPlugin', id),
   rollbackPlugin: (id) => call('rollbackPlugin', id),
   uninstallPlugin: (id) => call('uninstallPlugin', id),
-  openPluginPage: (id) => call('openPluginPage', id)
+  openPluginPage: (id) => call('openPluginPage', id),
+  editorOpen: (c) => call('editorOpen', c),
+  editorLoad: (id) => call('editorLoad', id),
+  editorSave: (p) => call('editorSave', p),
+  editorImportAudio: (id) => call('editorImportAudio', id),
+  editorRender: (id) => call('editorRender', id),
+  editorCancel: (id) => call('editorCancel', id),
+  editorSaveTemplate: (pid, n) => call('editorSaveTemplate', pid, n),
+  editorDeleteTemplate: (id) => call('editorDeleteTemplate', id),
+  editorLocateFfmpeg: () => call('editorLocateFfmpeg')
 }
 
 contextBridge.exposeInMainWorld('companion', api)

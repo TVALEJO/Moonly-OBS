@@ -1,0 +1,524 @@
+/**
+ * Servicio del editor (proceso principal): proyectos en disco, proxy de vista previa,
+ * importación de audio, render en segundo plano y plantillas del usuario.
+ * Todos los procesos externos se lanzan con spawn/execFile y lista de argumentos (sin shell).
+ */
+import { execFile, spawn, type ChildProcess } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { EventEmitter } from 'node:events'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { basename, delimiter, dirname, extname, join, resolve } from 'node:path'
+import { AppError } from '../../shared/errors'
+import { createProject, ProjectError, validateProject, validateTemplate, type EditorProject, type LayoutTemplate, type ProjectSummary } from '../../shared/editor/model'
+import { applyTemplate, builtInTemplates, templateFromProject } from '../../shared/editor/templates'
+import { isInside, moveIntoClips } from '../features/clips'
+import type { ScopedLogger } from '../logger'
+import { buildRenderPlan, FONT_FILE, parseProgress, proxyArgs, type VideoEncoder } from './renderPlan'
+
+export interface RenderJob {
+  projectId: string
+  status: 'running' | 'done' | 'error' | 'canceled'
+  progress: number
+  output: string | null
+  error: string | null
+  warnings: string[]
+  startedAt: number
+}
+
+export interface EditorState {
+  ffmpeg: { ok: boolean; version: string | null; encoder: VideoEncoder | null; code: 'FFMPEG_MISSING' | 'FFMPEG_OLD' | null }
+  projects: ProjectSummary[]
+  proxies: Record<string, 'working' | 'ready' | 'error'>
+  jobs: Record<string, RenderJob>
+  templates: LayoutTemplate[]
+  font: boolean
+  exportDir: string
+}
+
+export interface EditorDeps {
+  rootDir: string
+  clipsDir: () => string
+  log: ScopedLogger
+  platform?: NodeJS.Platform
+  /** Sólo para pruebas: ruta fija de ffmpeg/ffprobe. */
+  ffmpegPath?: string
+  ffprobePath?: string
+  fontFile?: string | null
+}
+
+export const EDITED_FOLDER = 'Editados'
+const VIDEO_EXT = new Set(['.mp4', '.mov', '.mkv', '.m4v', '.webm', '.flv'])
+const AUDIO_EXT = new Set(['.mp3', '.wav', '.m4a', '.aac', '.ogg', '.flac', '.opus'])
+const MAX_AUDIO_BYTES = 300 * 1024 * 1024
+const MIN_FFMPEG_MAJOR = 7
+
+/** Rutas donde suele estar ffmpeg si la app no hereda el PATH del terminal (macOS). */
+export function ffmpegCandidates(platform: NodeJS.Platform, pathEnv: string | undefined, home: string | undefined): string[] {
+  const exe = platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg'
+  const dirs = (pathEnv ?? '').split(delimiter).filter(Boolean)
+  if (platform === 'darwin') dirs.push('/opt/homebrew/bin', '/usr/local/bin', '/opt/local/bin')
+  if (platform === 'win32') {
+    if (process.env.LOCALAPPDATA) dirs.push(join(process.env.LOCALAPPDATA, 'Microsoft', 'WinGet', 'Links'))
+    dirs.push('C:\\ffmpeg\\bin', join(process.env.ProgramFiles ?? 'C:\\Program Files', 'ffmpeg', 'bin'))
+    if (home) dirs.push(join(home, 'scoop', 'shims'))
+  }
+  if (platform === 'linux') dirs.push('/usr/bin', '/usr/local/bin')
+  return [...new Set(dirs)].map((d) => join(d, exe))
+}
+
+export function defaultFontFile(platform: NodeJS.Platform): string | null {
+  const c =
+    platform === 'darwin'
+      ? ['/System/Library/Fonts/Supplemental/Arial Black.ttf', '/Library/Fonts/Arial Black.ttf']
+      : platform === 'win32'
+        ? [join(process.env.WINDIR ?? 'C:\\Windows', 'Fonts', 'ariblk.ttf')]
+        : ['/usr/share/fonts/truetype/msttcorefonts/Arial_Black.ttf']
+  return c.find((f) => existsSync(f)) ?? null
+}
+
+export function parseFfmpegVersion(out: string): { version: string; major: number } | null {
+  const m = /ffmpeg version n?(\d+)\.(\d+)(?:\.(\d+))?/i.exec(out)
+  if (m) return { version: `${m[1]}.${m[2]}${m[3] ? `.${m[3]}` : ''}`, major: Number(m[1]) }
+  // Compilaciones "git master" (N-12345-g…): se consideran recientes.
+  if (/ffmpeg version N-\d+/i.test(out)) return { version: 'git', major: 99 }
+  return null
+}
+
+export function pickEncoder(encodersOutput: string, platform: NodeJS.Platform): VideoEncoder | null {
+  const has = (n: string) => new RegExp(`^\\s*V\\S*\\s+${n}\\s`, 'm').test(encodersOutput)
+  if (has('libx264')) return 'libx264'
+  if (platform === 'darwin' && has('h264_videotoolbox')) return 'h264_videotoolbox'
+  if (platform === 'win32' && has('h264_mf')) return 'h264_mf'
+  return null
+}
+
+function run(file: string, args: string[], timeoutMs = 60_000): Promise<string> {
+  return new Promise((res, rej) =>
+    execFile(file, args, { timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => (err ? rej(Object.assign(err, { stderr })) : res(String(stdout))))
+  )
+}
+
+const fpsOf = (s: string | undefined): number => {
+  const [n, d] = String(s ?? '0/1').split('/').map(Number)
+  return n && d ? n / d : 0
+}
+
+export function parseProbe(json: string): { width: number; height: number; fps: number; durationMs: number; hasAudio: boolean; hasVideo: boolean } {
+  const j = JSON.parse(json) as { streams?: any[]; format?: { duration?: string } }
+  const v = j.streams?.find((s) => s.codec_type === 'video')
+  const a = j.streams?.find((s) => s.codec_type === 'audio')
+  const dur = Number(j.format?.duration ?? v?.duration ?? a?.duration ?? 0)
+  return {
+    width: Number(v?.width ?? 0),
+    height: Number(v?.height ?? 0),
+    fps: fpsOf(v?.avg_frame_rate) || fpsOf(v?.r_frame_rate) || 30,
+    durationMs: Math.round(dur * 1000),
+    hasAudio: !!a,
+    hasVideo: !!v
+  }
+}
+
+export class EditorService extends EventEmitter {
+  private readonly platform: NodeJS.Platform
+  private ffmpeg: string | null = null
+  private ffprobe: string | null = null
+  private ffmpegInfo: EditorState['ffmpeg'] = { ok: false, version: null, encoder: null, code: 'FFMPEG_MISSING' }
+  private fontFile: string | null
+  private summaries = new Map<string, ProjectSummary>()
+  private proxies: EditorState['proxies'] = {}
+  private jobs: EditorState['jobs'] = {}
+  private procs = new Map<string, ChildProcess>()
+  /** Promesas de los renders en curso (fuera del estado: no se pueden enviar por IPC). */
+  private running = new Map<string, Promise<void>>()
+  private templates: LayoutTemplate[] = []
+  private locating: Promise<EditorState['ffmpeg']> | null = null
+
+  constructor(private readonly d: EditorDeps) {
+    super()
+    this.platform = d.platform ?? process.platform
+    this.fontFile = d.fontFile === undefined ? defaultFontFile(this.platform) : d.fontFile
+    mkdirSync(this.projectsDir, { recursive: true })
+  }
+
+  get projectsDir(): string {
+    return join(this.d.rootDir, 'projects')
+  }
+  get exportDir(): string {
+    return join(this.d.clipsDir(), EDITED_FOLDER)
+  }
+  private dir(id: string): string {
+    if (!/^[a-f0-9]{16}$/.test(id)) throw new AppError('EDITOR_NOT_FOUND', `id ${id}`)
+    return join(this.projectsDir, id)
+  }
+  assetsDir(id: string): string {
+    return join(this.dir(id), 'assets')
+  }
+
+  state(): EditorState {
+    return {
+      ffmpeg: this.ffmpegInfo,
+      projects: [...this.summaries.values()].sort((a, b) => b.updatedAt - a.updatedAt),
+      proxies: { ...this.proxies },
+      jobs: Object.fromEntries(Object.entries(this.jobs).map(([k, j]) => [k, { ...j, warnings: [...j.warnings] }])),
+      templates: this.templates,
+      font: !!this.fontFile,
+      exportDir: this.exportDir
+    }
+  }
+  private changed(): void {
+    this.emit('change')
+  }
+
+  async start(): Promise<void> {
+    this.loadSummaries()
+    this.loadTemplates()
+    await this.ensureLocated()
+  }
+
+  /** La interfaz puede pedir abrir un clip antes de que termine el arranque: espera a la búsqueda. */
+  private ensureLocated(): Promise<EditorState['ffmpeg']> {
+    this.locating ??= this.locateFfmpeg()
+    return this.locating
+  }
+
+  stop(): void {
+    for (const p of this.procs.values()) p.kill('SIGKILL')
+    this.procs.clear()
+  }
+
+  // ------------------------------------------------------------------ ffmpeg
+
+  async locateFfmpeg(): Promise<EditorState['ffmpeg']> {
+    const candidates = this.d.ffmpegPath ? [this.d.ffmpegPath] : ffmpegCandidates(this.platform, process.env.PATH, process.env.HOME ?? process.env.USERPROFILE)
+    this.ffmpeg = null
+    this.ffmpegInfo = { ok: false, version: null, encoder: null, code: 'FFMPEG_MISSING' }
+    for (const c of candidates) {
+      if (!existsSync(c)) continue
+      try {
+        const v = parseFfmpegVersion(await run(c, ['-hide_banner', '-version'], 15_000))
+        if (!v) continue
+        const probe = this.d.ffprobePath ?? join(dirname(c), this.platform === 'win32' ? 'ffprobe.exe' : 'ffprobe')
+        if (!existsSync(probe)) continue
+        if (v.major < MIN_FFMPEG_MAJOR) {
+          this.ffmpegInfo = { ok: false, version: v.version, encoder: null, code: 'FFMPEG_OLD' }
+          continue
+        }
+        const encoder = pickEncoder(await run(c, ['-hide_banner', '-encoders'], 15_000), this.platform)
+        this.ffmpeg = c
+        this.ffprobe = probe
+        this.ffmpegInfo = { ok: !!encoder, version: v.version, encoder, code: encoder ? null : 'FFMPEG_MISSING' }
+        this.d.log.info('ffmpeg encontrado', { path: c, version: v.version, encoder })
+        if (encoder) break
+      } catch (e) {
+        this.d.log.warn('ffmpeg no responde', { path: c, e: String(e) })
+      }
+    }
+    this.changed()
+    return this.ffmpegInfo
+  }
+
+  private requireFfmpeg(): { ffmpeg: string; ffprobe: string; encoder: VideoEncoder } {
+    if (!this.ffmpeg || !this.ffprobe || !this.ffmpegInfo.encoder) throw new AppError(this.ffmpegInfo.code ?? 'FFMPEG_MISSING')
+    return { ffmpeg: this.ffmpeg, ffprobe: this.ffprobe, encoder: this.ffmpegInfo.encoder }
+  }
+
+  async probe(file: string): Promise<ReturnType<typeof parseProbe>> {
+    await this.ensureLocated()
+    const { ffprobe } = this.requireFfmpeg()
+    try {
+      return parseProbe(await run(ffprobe, ['-v', 'error', '-print_format', 'json', '-show_streams', '-show_format', file], 30_000))
+    } catch (e) {
+      this.d.log.warn('ffprobe falló', { file, e: String(e), stderr: String((e as any).stderr ?? '').slice(-500) })
+      throw new AppError('EDITOR_MEDIA', 'ffprobe')
+    }
+  }
+
+  // ------------------------------------------------------------------ proyectos
+
+  private loadSummaries(): void {
+    this.summaries.clear()
+    for (const id of readdirSync(this.projectsDir)) {
+      try {
+        const p = this.readProject(id)
+        this.summaries.set(id, summary(p))
+        if (existsSync(join(this.dir(id), 'proxy.mp4'))) this.proxies[id] = 'ready'
+      } catch {
+        /* carpeta ajena o proyecto dañado: se ignora */
+      }
+    }
+  }
+
+  private readProject(id: string): EditorProject {
+    const f = join(this.dir(id), 'project.json')
+    if (!existsSync(f)) throw new AppError('EDITOR_NOT_FOUND', id)
+    try {
+      return validateProject(JSON.parse(readFileSync(f, 'utf8')))
+    } catch (e) {
+      throw new AppError('EDITOR_INVALID', String(e))
+    }
+  }
+
+  private writeProject(p: EditorProject): void {
+    const dir = this.dir(p.id)
+    mkdirSync(dir, { recursive: true })
+    const tmp = join(dir, 'project.json.tmp')
+    writeFileSync(tmp, JSON.stringify(p, null, 1), { mode: 0o600 })
+    renameSync(tmp, join(dir, 'project.json'))
+    this.summaries.set(p.id, summary(p))
+  }
+
+  /** Comprueba que el clip está en "Clips OBS" y devuelve su ruta real. */
+  private checkClip(file: string): string {
+    const clips = resolve(this.d.clipsDir())
+    let real: string
+    try {
+      real = realpathSync(resolve(file))
+    } catch {
+      throw new AppError('EDITOR_NOT_FOUND', file)
+    }
+    const realClips = existsSync(clips) ? realpathSync(clips) : clips
+    if (!isInside(realClips, real) || !VIDEO_EXT.has(extname(real).toLowerCase()) || !statSync(real).isFile()) throw new AppError('INVALID_INPUT', 'clip fuera de Clips OBS')
+    return real
+  }
+
+  static idFor(clip: string): string {
+    return createHash('sha256').update(clip).digest('hex').slice(0, 16)
+  }
+
+  /** Abre (o crea) el proyecto de un clip. */
+  async open(clipFile: string): Promise<EditorProject> {
+    const clip = this.checkClip(clipFile)
+    const id = EditorService.idFor(clip)
+    if (existsSync(join(this.dir(id), 'project.json'))) {
+      const p = this.readProject(id)
+      void this.ensureProxy(p)
+      return p
+    }
+    const info = await this.probe(clip)
+    if (!info.hasVideo || info.durationMs < 200 || info.width < 16) throw new AppError('EDITOR_MEDIA', 'sin vídeo')
+    const fresh = createProject(id, basename(clip, extname(clip)), { clip, width: info.width, height: info.height, durationMs: info.durationMs, fps: info.fps, hasAudio: info.hasAudio })
+    // Empieza con "Desenfoque" para que la vista previa no salga vacía.
+    const p = applyTemplate(fresh, builtInTemplates(fresh)[0]!)
+    this.writeProject(p)
+    this.changed()
+    void this.ensureProxy(p)
+    return p
+  }
+
+  load(id: string): EditorProject {
+    return this.readProject(id)
+  }
+
+  /** Guarda lo que manda la interfaz. La fuente siempre se toma de disco, nunca de la interfaz. */
+  save(raw: unknown): number {
+    let p: EditorProject
+    try {
+      p = validateProject(raw)
+    } catch (e) {
+      throw new AppError('EDITOR_INVALID', e instanceof ProjectError ? e.message : String(e))
+    }
+    const stored = this.readProject(p.id)
+    p.source = stored.source
+    p.createdAt = stored.createdAt
+    for (const a of [...p.tracks.sfx, ...p.tracks.music]) {
+      if (!existsSync(join(this.assetsDir(p.id), a.asset))) throw new AppError('EDITOR_INVALID', `recurso ${a.asset}`)
+    }
+    p.updatedAt = Date.now()
+    this.writeProject(p)
+    this.changed()
+    return p.updatedAt
+  }
+
+  // ------------------------------------------------------------------ proxy
+
+  async ensureProxy(p: EditorProject): Promise<void> {
+    const out = join(this.dir(p.id), 'proxy.mp4')
+    if (existsSync(out) || this.proxies[p.id] === 'working') return
+    if (p.source.height <= 600) {
+      this.proxies[p.id] = 'ready' // ya es ligero: se usa el original
+      this.changed()
+      return
+    }
+    let tools
+    try {
+      tools = this.requireFfmpeg()
+    } catch {
+      return
+    }
+    this.proxies[p.id] = 'working'
+    this.changed()
+    const tmp = join(this.dir(p.id), 'proxy.tmp.mp4')
+    const args = proxyArgs(p.source.clip, tmp, p.source.hasAudio, tools.encoder)
+    try {
+      await this.spawnFfmpeg(`proxy:${p.id}`, args, this.dir(p.id), p.source.durationMs, () => {})
+      renameSync(tmp, out)
+      this.proxies[p.id] = 'ready'
+    } catch (e) {
+      rmSync(tmp, { force: true })
+      this.proxies[p.id] = 'error'
+      this.d.log.warn('No se pudo crear el proxy', { id: p.id, e: String(e) })
+    }
+    this.changed()
+  }
+
+  /** Archivo que sirve el protocolo oc-media://. Siempre confinado a userData/editor o Clips OBS. */
+  mediaFile(kind: string, id: string, name?: string): string | null {
+    try {
+      if (kind === 'font') return this.fontFile
+      const dir = this.dir(id)
+      if (kind === 'proxy') {
+        const proxy = join(dir, 'proxy.mp4')
+        if (existsSync(proxy)) return proxy
+        const p = this.readProject(id)
+        return p.source.height <= 600 ? this.checkClip(p.source.clip) : null
+      }
+      if (kind === 'asset' && name) {
+        const f = join(this.assetsDir(id), name)
+        return isInside(this.assetsDir(id), f) && existsSync(f) ? f : null
+      }
+    } catch {
+      return null
+    }
+    return null
+  }
+
+  // ------------------------------------------------------------------ audio
+
+  async importAudio(id: string, file: string): Promise<{ asset: string; durationMs: number }> {
+    this.readProject(id)
+    const ext = extname(file).toLowerCase()
+    if (!AUDIO_EXT.has(ext) || !existsSync(file) || statSync(file).size > MAX_AUDIO_BYTES) throw new AppError('EDITOR_MEDIA', file)
+    const info = await this.probe(file)
+    if (!info.hasAudio || info.durationMs < 50) throw new AppError('EDITOR_MEDIA', 'sin audio')
+    const dir = this.assetsDir(id)
+    mkdirSync(dir, { recursive: true })
+    const stem = basename(file, extname(file)).replace(/[^A-Za-z0-9 _().-]+/g, '_').replace(/^\.+/, '').slice(0, 80) || 'audio'
+    let name = `${stem}${ext}`
+    for (let n = 2; existsSync(join(dir, name)); n++) name = `${stem} (${n})${ext}`
+    copyFileSync(file, join(dir, name))
+    return { asset: name, durationMs: info.durationMs }
+  }
+
+  // ------------------------------------------------------------------ render
+
+  async render(id: string): Promise<RenderJob> {
+    if (this.jobs[id]?.status === 'running') throw new AppError('EDITOR_BUSY')
+    await this.ensureLocated()
+    const tools = this.requireFfmpeg()
+    const p = this.readProject(id)
+    const source = this.checkClip(p.source.clip)
+    const work = join(this.d.rootDir, 'jobs', `${id}-${Date.now()}`)
+    mkdirSync(work, { recursive: true })
+    const plan = buildRenderPlan(p, { sourcePath: source, assetPath: (a) => join(this.assetsDir(id), a), hasFont: !!this.fontFile, encoder: tools.encoder, outPath: 'out.mp4' })
+    for (const f of plan.files) writeFileSync(join(work, f.name), f.content, 'utf8')
+    if (this.fontFile && p.tracks.elements.length) copyFileSync(this.fontFile, join(work, FONT_FILE))
+    const job: RenderJob = { projectId: id, status: 'running', progress: 0, output: null, error: null, warnings: plan.warnings, startedAt: Date.now() }
+    this.jobs[id] = job
+    this.changed()
+    const done = this.spawnFfmpeg(`render:${id}`, plan.args, work, plan.durationMs, (f) => {
+      job.progress = f
+      this.changed()
+    })
+      .then(() => {
+        const safe = p.name.replace(/[^A-Za-z0-9 _().-]+/g, '_').slice(0, 80) || 'Clip'
+        const named = join(work, `${safe} (vertical).mp4`)
+        renameSync(join(work, 'out.mp4'), named)
+        job.output = moveIntoClips(named, this.exportDir)
+        job.status = 'done'
+        job.progress = 1
+        this.d.log.info('Exportado', { id, output: job.output })
+      })
+      .catch((e) => {
+        if (job.status !== 'canceled') {
+          job.status = 'error'
+          job.error = e instanceof AppError ? e.code : 'EDITOR_RENDER_FAILED'
+          this.d.log.error('Render falló', { id, e: String(e), detail: (e as AppError).detail })
+        }
+      })
+      .finally(() => {
+        rmSync(work, { recursive: true, force: true })
+        this.changed()
+      })
+    this.running.set(id, done)
+    void done.finally(() => this.running.delete(id))
+    return { ...job }
+  }
+
+  /** Para pruebas y para la interfaz: espera a que termine el render en curso. */
+  async waitRender(id: string): Promise<RenderJob> {
+    await this.running.get(id)
+    return this.jobs[id]!
+  }
+
+  cancel(id: string): void {
+    const job = this.jobs[id]
+    if (job?.status !== 'running') return
+    job.status = 'canceled'
+    this.procs.get(`render:${id}`)?.kill('SIGKILL')
+    this.changed()
+  }
+
+  private spawnFfmpeg(key: string, args: string[], cwd: string, durationMs: number, onProgress: (f: number) => void): Promise<void> {
+    const { ffmpeg } = this.requireFfmpeg()
+    return new Promise((res, rej) => {
+      const child = spawn(ffmpeg, args, { cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+      this.procs.set(key, child)
+      let errTail = ''
+      child.stdout.setEncoding('utf8').on('data', (c: string) => {
+        const ms = parseProgress(c)
+        if (ms !== null && durationMs > 0) onProgress(Math.min(0.99, ms / durationMs))
+      })
+      child.stderr.setEncoding('utf8').on('data', (c: string) => {
+        errTail = (errTail + c).slice(-4000)
+      })
+      child.on('error', (e) => {
+        this.procs.delete(key)
+        rej(new AppError('EDITOR_RENDER_FAILED', String(e)))
+      })
+      child.on('close', (code) => {
+        this.procs.delete(key)
+        if (code === 0) res()
+        else rej(new AppError('EDITOR_RENDER_FAILED', `ffmpeg ${code}: ${errTail}`))
+      })
+    })
+  }
+
+  // ------------------------------------------------------------------ plantillas
+
+  private get templatesFile(): string {
+    return join(this.d.rootDir, 'templates.json')
+  }
+  private loadTemplates(): void {
+    try {
+      const raw = JSON.parse(readFileSync(this.templatesFile, 'utf8'))
+      this.templates = Array.isArray(raw) ? raw.slice(0, 50).flatMap((t) => {
+        try {
+          return [validateTemplate(t)]
+        } catch {
+          return []
+        }
+      }) : []
+    } catch {
+      this.templates = []
+    }
+  }
+  private writeTemplates(): void {
+    mkdirSync(this.d.rootDir, { recursive: true })
+    writeFileSync(this.templatesFile, JSON.stringify(this.templates, null, 1), { mode: 0o600 })
+    this.changed()
+  }
+  saveTemplate(projectId: string, name: string): LayoutTemplate {
+    const t = validateTemplate(templateFromProject(this.readProject(projectId), name))
+    this.templates = [...this.templates.filter((x) => x.name !== t.name), t].slice(-50)
+    this.writeTemplates()
+    return t
+  }
+  deleteTemplate(id: string): void {
+    this.templates = this.templates.filter((t) => t.id !== id)
+    this.writeTemplates()
+  }
+}
+
+function summary(p: EditorProject): ProjectSummary {
+  return { id: p.id, name: p.name, clip: p.source.clip, updatedAt: p.updatedAt, durationMs: p.tracks.video.reduce((a, s) => a + s.durationMs, 0) }
+}

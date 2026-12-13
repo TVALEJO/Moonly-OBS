@@ -1,0 +1,633 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { SerializedError } from '@shared/errors'
+import { initHistory, pushHistory, redo, undo, type History } from '@shared/editor/history'
+import { clamp, newId, sourceTimeAt, timelineDuration, type EditorProject, type LayoutTemplate, type TrackKind } from '@shared/editor/model'
+import { addAudio, addText, applyTemplate, builtInTemplates, DEFAULT_CAMERA, removeItem, splitAt, updateItem } from '@shared/editor/templates'
+import type { AppState } from '@shared/state'
+import { Glyph } from '../../components/icons'
+import { Button, Card, Empty, ErrorNote, Pill, Progress, Segmented, Switch } from '../../components/ui'
+import { fmtDate, fmtDuration } from '../../format'
+import { useAction } from '../../store'
+import { loadEditorFont, Preview, SourceView } from './Canvas'
+import { fmtTime, Timeline, type TimelineSel } from './Timeline'
+
+export function EditorScreen({ state, openClip, onOpened }: { state: AppState; openClip: string | null; onOpened: () => void }) {
+  const [project, setProject] = useState<EditorProject | null>(null)
+  const [error, setError] = useState<SerializedError | null>(null)
+  const [opening, setOpening] = useState(false)
+
+  const open = useCallback(async (fn: () => ReturnType<typeof window.companion.editorOpen>) => {
+    setOpening(true)
+    setError(null)
+    const r = await fn()
+    setOpening(false)
+    if (r.ok) setProject(r.data)
+    else setError(r.error)
+  }, [])
+
+  useEffect(() => {
+    if (!openClip) return
+    onOpened()
+    void open(() => window.companion.editorOpen(openClip))
+  }, [openClip])
+
+  const ff = state.editor.ffmpeg
+  const ffmpegCard = !ff.ok && (
+    <Card
+      title={ff.code === 'FFMPEG_OLD' ? 'ffmpeg demasiado antiguo' : 'Falta ffmpeg'}
+      icon="alert"
+      aside={
+        <div className="row">
+          <Button variant="ghost" size="sm" icon="external" onClick={() => void window.companion.openHelp('ffmpeg')}>
+            Descargar
+          </Button>
+          <Button variant="secondary" size="sm" icon="refresh" onClick={() => void window.companion.editorLocateFfmpeg()}>
+            Buscar de nuevo
+          </Button>
+        </div>
+      }
+    >
+      <p className="muted">
+        El editor usa ffmpeg {ff.version ? `(tienes la ${ff.version}; hace falta la 7 o posterior)` : '7 o posterior'} para la vista previa y la exportación. En Mac:{' '}
+        <code>brew install ffmpeg</code>. En Windows: <code>winget install ffmpeg</code>. Después pulsa "Buscar de nuevo".
+      </p>
+    </Card>
+  )
+
+  if (project) {
+    return (
+      <>
+        {ffmpegCard}
+        <Workspace key={project.id} state={state} initial={project} onClose={() => setProject(null)} />
+      </>
+    )
+  }
+
+  return (
+    <div className="grid">
+      {ffmpegCard}
+      <Card title="Proyectos" icon="film">
+        {state.editor.projects.length ? (
+          <ul className="list">
+            {state.editor.projects.map((p) => (
+              <li key={p.id}>
+                <Glyph name="film" size={16} />
+                <span className="grow ellipsis" title={p.name}>
+                  {p.name}
+                </span>
+                <span className="muted small">{fmtDuration(p.durationMs)}</span>
+                <span className="muted small">{fmtDate(p.updatedAt)}</span>
+                <Button variant="secondary" size="sm" disabled={opening} onClick={() => void open(() => window.companion.editorLoad(p.id))}>
+                  Abrir
+                </Button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <Empty icon="film">Todavía no has editado ningún clip.</Empty>
+        )}
+      </Card>
+      <Card title="Editar un clip" icon="clip">
+        {state.features.clips.length ? (
+          <ul className="list">
+            {state.features.clips.map((c) => (
+              <li key={c.file}>
+                <Glyph name="clip" size={16} />
+                <span className="grow ellipsis" title={c.name}>
+                  {c.name}
+                </span>
+                <span className="muted small">{fmtDate(c.createdAt)}</span>
+                <Button variant="ghost" size="sm" icon="scissors" disabled={opening || !ff.ok} onClick={() => void open(() => window.companion.editorOpen(c.file))}>
+                  Editar
+                </Button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <Empty icon="clip">Guarda un clip con el atajo y aparecerá aquí.</Empty>
+        )}
+        {opening && <p className="muted small">Abriendo el clip…</p>}
+        <ErrorNote error={error} onClose={() => setError(null)} />
+      </Card>
+    </div>
+  )
+}
+
+// ------------------------------------------------------------------ espacio de trabajo
+
+type Save = 'saved' | 'pending' | 'saving' | 'error'
+
+function Workspace({ state, initial, onClose }: { state: AppState; initial: EditorProject; onClose: () => void }) {
+  const [hist, setHist] = useState<History<EditorProject>>(() => initHistory(initial))
+  const p = hist.present
+  const total = timelineDuration(p)
+  const [timeMs, setTimeMs] = useState(0)
+  const [playing, setPlaying] = useState(false)
+  const [video, setVideo] = useState<HTMLVideoElement | null>(null)
+  const [fontOk, setFontOk] = useState(false)
+  const [magnet, setMagnet] = useState(true)
+  const [safeZones, setSafeZones] = useState(true)
+  const [lockAspect, setLockAspect] = useState(true)
+  const [pxPerSec, setPxPerSec] = useState(60)
+  const [tlSel, setTlSel] = useState<TimelineSel>(null)
+  const [layerSel, setLayerSel] = useState<string | null>(null)
+  const [saveState, setSaveState] = useState<Save>('saved')
+  const [saveError, setSaveError] = useState<SerializedError | null>(null)
+  const [tplName, setTplName] = useState('')
+  const audios = useRef(new Map<string, HTMLAudioElement>())
+  const timeRef = useRef(0)
+  const projRef = useRef(p)
+  projRef.current = p
+  timeRef.current = timeMs
+
+  const change = useCallback((next: EditorProject, key: string | null = null) => setHist((h) => pushHistory(h, next, key)), [])
+
+  // ---- autoguardado
+  const savedRef = useRef(initial)
+  useEffect(() => {
+    if (p === savedRef.current) return
+    setSaveState('pending')
+    const t = setTimeout(async () => {
+      setSaveState('saving')
+      const r = await window.companion.editorSave(p)
+      if (r.ok) {
+        savedRef.current = p
+        setSaveState('saved')
+        setSaveError(null)
+      } else {
+        setSaveState('error')
+        setSaveError(r.error)
+      }
+    }, 600)
+    return () => clearTimeout(t)
+  }, [p])
+  // Al cerrar, guarda lo pendiente.
+  useEffect(() => () => void (projRef.current !== savedRef.current && window.companion.editorSave(projRef.current)), [])
+
+  useEffect(() => {
+    void loadEditorFont().then(setFontOk)
+  }, [])
+
+  // ---- reproducción
+  const seek = useCallback(
+    (ms: number) => {
+      const t = clamp(ms, 0, Math.max(0, timelineDuration(projRef.current) - 1))
+      setTimeMs(t)
+      const st = sourceTimeAt(projRef.current, t)
+      if (video && st) video.currentTime = st.sourceMs / 1000
+    },
+    [video]
+  )
+
+  // Si cambia la edición con el vídeo parado, vuelve a colocar el fotograma.
+  useEffect(() => {
+    if (!playing) seek(timeRef.current)
+  }, [p.tracks.video, video])
+
+  const syncAudio = (t: number, on: boolean) => {
+    const cur = projRef.current
+    const items = [...cur.tracks.sfx, ...cur.tracks.music]
+    for (const it of items) {
+      let a = audios.current.get(it.id)
+      if (!a) {
+        a = new Audio(`oc-media://asset/${cur.id}/${encodeURIComponent(it.asset)}`)
+        a.preload = 'auto'
+        audios.current.set(it.id, a)
+      }
+      const inside = on && t >= it.startMs && t < it.startMs + it.durationMs
+      a.volume = Math.min(1, it.volume)
+      if (inside) {
+        const want = (it.inMs + t - it.startMs) / 1000
+        if (a.paused) {
+          a.currentTime = want
+          void a.play().catch(() => undefined)
+        } else if (Math.abs(a.currentTime - want) > 0.25) a.currentTime = want
+      } else if (!a.paused) a.pause()
+    }
+    for (const [id, a] of audios.current) if (!items.some((i) => i.id === id)) (a.pause(), audios.current.delete(id))
+  }
+
+  useEffect(() => {
+    if (!video) return
+    video.volume = Math.min(1, p.sourceVolume)
+    video.muted = p.sourceVolume === 0
+  }, [video, p.sourceVolume])
+
+  useEffect(() => {
+    if (!playing || !video) {
+      video?.pause()
+      syncAudio(timeRef.current, false)
+      return
+    }
+    let raf = 0
+    let segIdx = Math.max(0, projRef.current.tracks.video.findIndex((s) => timeRef.current >= s.startMs && timeRef.current < s.startMs + s.durationMs))
+    const first = projRef.current.tracks.video[segIdx]!
+    video.currentTime = (first.inMs + Math.max(0, timeRef.current - first.startMs)) / 1000
+    void video.play().catch(() => setPlaying(false))
+    const loop = () => {
+      const segs = projRef.current.tracks.video
+      const seg = segs[segIdx]
+      if (!seg) return setPlaying(false)
+      const srcMs = video.currentTime * 1000
+      if (srcMs >= seg.inMs + seg.durationMs - 20 || video.ended) {
+        const next = segs[segIdx + 1]
+        if (!next) {
+          setPlaying(false)
+          setTimeMs(Math.max(0, timelineDuration(projRef.current) - 1))
+          return
+        }
+        segIdx++
+        video.currentTime = next.inMs / 1000
+        setTimeMs(next.startMs)
+      } else {
+        const t = seg.startMs + Math.max(0, srcMs - seg.inMs)
+        setTimeMs(t)
+        syncAudio(t, true)
+      }
+      raf = requestAnimationFrame(loop)
+    }
+    raf = requestAnimationFrame(loop)
+    return () => cancelAnimationFrame(raf)
+  }, [playing, video])
+
+  useEffect(() => () => audios.current.forEach((a) => a.pause()), [])
+
+  // ---- acciones
+  const doUndo = () => setHist((h) => undo(h))
+  const doRedo = () => setHist((h) => redo(h))
+  const split = () => {
+    const cur = projRef.current
+    const t = timeRef.current
+    if (tlSel) return change(splitAt(cur, tlSel.track, tlSel.id, t))
+    const seg = cur.tracks.video.find((s) => t > s.startMs && t < s.startMs + s.durationMs)
+    if (seg) change(splitAt(cur, 'video', seg.id, t))
+  }
+  const remove = () => {
+    if (!tlSel) return
+    change(removeItem(projRef.current, tlSel.track, tlSel.id))
+    setTlSel(null)
+  }
+  const addTextItem = () => {
+    const r = addText(projRef.current, timeRef.current)
+    change(r.project)
+    setTlSel({ track: 'elements', id: r.id })
+  }
+  const importAudio = useAction(window.companion.editorImportAudio)
+  const addAudioItem = async (kind: 'sfx' | 'music') => {
+    const a = await importAudio.run(projRef.current.id)
+    if (!a) return
+    const r = addAudio(projRef.current, kind, a.asset, a.durationMs, timeRef.current)
+    change(r.project)
+    setTlSel({ track: kind, id: r.id })
+  }
+
+  // ---- atajos
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+      const mod = e.metaKey || e.ctrlKey
+      if (mod && e.key.toLowerCase() === 'z') {
+        e.preventDefault()
+        return e.shiftKey ? doRedo() : doUndo()
+      }
+      if (mod && e.key.toLowerCase() === 'y') return (e.preventDefault(), doRedo())
+      if (mod) return
+      if (e.key === ' ') return (e.preventDefault(), setPlaying((v) => !v))
+      if (e.key === 's' || e.key === 'S') return split()
+      if (e.key === 'Delete' || e.key === 'Backspace') return remove()
+      if (e.key === 't' || e.key === 'T') return addTextItem()
+      if (e.key === 'ArrowLeft') return seek(timeRef.current - (e.shiftKey ? 1000 : 100))
+      if (e.key === 'ArrowRight') return seek(timeRef.current + (e.shiftKey ? 1000 : 100))
+      if (e.key === 'Escape') return (setTlSel(null), setLayerSel(null))
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
+
+  // ---- plantillas
+  const templates = useMemo<LayoutTemplate[]>(() => [...builtInTemplates(p), ...state.editor.templates], [p.regions, p.source, state.editor.templates])
+  const saveTpl = useAction(window.companion.editorSaveTemplate)
+
+  const proxy = state.editor.proxies[p.id]
+  const job = state.editor.jobs[p.id]
+  const render = useAction(window.companion.editorRender)
+  const selText = tlSel?.track === 'elements' ? p.tracks.elements.find((t) => t.id === tlSel.id) : undefined
+  const selAudio = tlSel && (tlSel.track === 'sfx' || tlSel.track === 'music') ? p.tracks[tlSel.track].find((a) => a.id === tlSel.id) : undefined
+
+  return (
+    <div className="ed">
+      <div className="ed-bar">
+        <Button variant="ghost" size="sm" onClick={onClose}>
+          Proyectos
+        </Button>
+        <input className="input ed-name" value={p.name} maxLength={120} aria-label="Nombre del proyecto" onChange={(e) => change({ ...p, name: e.target.value }, 'name')} />
+        <span className="muted small ed-save">{saveState === 'saved' ? 'Guardado' : saveState === 'error' ? 'No se pudo guardar' : 'Guardando…'}</span>
+        <span className="grow" />
+        <button className="icon-btn" title="Deshacer (Cmd/Ctrl+Z)" aria-label="Deshacer" disabled={!hist.past.length} onClick={doUndo}>
+          <Glyph name="undo" size={16} />
+        </button>
+        <button className="icon-btn" title="Rehacer (Mayús+Cmd/Ctrl+Z)" aria-label="Rehacer" disabled={!hist.future.length} onClick={doRedo}>
+          <Glyph name="redo" size={16} />
+        </button>
+        <Button variant="primary" size="sm" icon="download" disabled={!state.editor.ffmpeg.ok || job?.status === 'running'} onClick={() => void render.run(p.id)}>
+          Exportar MP4
+        </Button>
+      </div>
+      <ErrorNote error={saveError} onClose={() => setSaveError(null)} />
+
+      <div className="ed-main">
+        <div className="ed-col">
+          <div className="ed-panel-title">Vídeo original</div>
+          <SourceView project={p} video={video} magnet={magnet} lockAspect={lockAspect} onChange={change} />
+          <div className="row">
+            {p.regions.camera ? (
+              <Button variant="ghost" size="sm" icon="close" onClick={() => change({ ...p, regions: { ...p.regions, camera: null } })}>
+                Quitar cámara
+              </Button>
+            ) : (
+              <Button variant="secondary" size="sm" icon="plus" onClick={() => change({ ...p, regions: { ...p.regions, camera: DEFAULT_CAMERA } })}>
+                Marcar cámara
+              </Button>
+            )}
+          </div>
+          <p className="muted small">Arrastra las zonas para indicar dónde está el juego y dónde tu cámara. Mayús cambia la proporción fija.</p>
+          <div className="ed-toggles">
+            <Toggle checked={magnet} onChange={setMagnet} label="Imán" />
+            <Toggle checked={lockAspect} onChange={setLockAspect} label="Mantener proporción" />
+            <Toggle checked={safeZones} onChange={setSafeZones} label="Zonas seguras" />
+          </div>
+        </div>
+
+        <div className="ed-center">
+          {proxy !== 'ready' && (
+            <div className="ed-proxy-note">
+              {proxy === 'error' ? 'No se pudo preparar la vista previa.' : (
+                <>
+                  <span className="spinner" /> Preparando vista previa…
+                </>
+              )}
+            </div>
+          )}
+          <Preview
+            project={p}
+            video={video}
+            timeMs={timeMs}
+            fontOk={fontOk}
+            magnet={magnet}
+            safeZones={safeZones}
+            lockAspect={lockAspect}
+            selected={layerSel ? { kind: 'layer', id: layerSel } : tlSel?.track === 'elements' ? { kind: 'text', id: tlSel.id } : null}
+            onSelect={(s) => {
+              setLayerSel(s?.kind === 'layer' ? s.id : null)
+              if (s?.kind === 'text') setTlSel({ track: 'elements', id: s.id })
+              else if (s) setTlSel(null)
+            }}
+            onChange={change}
+          />
+          {proxy === 'ready' && (
+            <video
+              key={p.id}
+              ref={setVideo}
+              className="ed-video"
+              src={`oc-media://proxy/${p.id}`}
+              preload="auto"
+              playsInline
+              onLoadedData={() => seek(timeRef.current)}
+            />
+          )}
+        </div>
+
+        <div className="ed-col ed-inspector">
+          <div className="ed-panel-title">Plantillas</div>
+          <div className="ed-templates">
+            {templates.map((t) => (
+              <div key={t.id} className={`ed-tpl ${p.templateId === t.id ? 'ed-tpl-on' : ''}`}>
+                <button className="ed-tpl-btn" onClick={() => change(applyTemplate(p, t))}>
+                  <TemplateThumb t={t} />
+                  <span>{t.name}</span>
+                </button>
+                {!t.builtIn && (
+                  <button className="icon-btn ed-tpl-del" title="Borrar plantilla" aria-label={`Borrar ${t.name}`} onClick={() => void window.companion.editorDeleteTemplate(t.id)}>
+                    <Glyph name="trash" size={14} />
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+          <div className="row">
+            <input className="input grow" placeholder="Nombre de la plantilla" maxLength={60} value={tplName} onChange={(e) => setTplName(e.target.value)} />
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={!tplName.trim() || saveTpl.pending}
+              onClick={async () => {
+                const r = await window.companion.editorSave(p)
+                if (r.ok) savedRef.current = p
+                await saveTpl.run(p.id, tplName)
+                setTplName('')
+              }}
+            >
+              Guardar esta edición
+            </Button>
+          </div>
+          <ErrorNote error={saveTpl.error} onClose={saveTpl.clearError} />
+
+          <div className="ed-panel-title">Fondo</div>
+          <Segmented
+            value={p.background.kind}
+            options={[
+              { value: 'blur', label: 'Desenfoque' },
+              { value: 'color', label: 'Color' }
+            ]}
+            label="Tipo de fondo"
+            onChange={(k) => change({ ...p, background: { ...p.background, kind: k } })}
+          />
+          {p.background.kind === 'blur' ? (
+            <label className="ed-field">
+              <span>Intensidad</span>
+              <input type="range" className="range" min={0} max={1} step={0.05} value={p.background.blur} onChange={(e) => change({ ...p, background: { ...p.background, blur: Number(e.target.value) } }, 'blur')} />
+            </label>
+          ) : (
+            <label className="ed-field">
+              <span>Color</span>
+              <input type="color" value={p.background.color} onChange={(e) => change({ ...p, background: { ...p.background, color: e.target.value } }, 'bgcolor')} />
+            </label>
+          )}
+          {layerSel && (
+            <>
+              <div className="ed-panel-title">Capa</div>
+              {p.layers
+                .filter((l) => l.id === layerSel)
+                .map((l) => (
+                  <div key={l.id} className="ed-fields">
+                    <Segmented
+                      value={l.shape}
+                      options={[
+                        { value: 'rect', label: 'Rectángulo' },
+                        { value: 'circle', label: 'Círculo' }
+                      ]}
+                      label="Forma de la capa"
+                      onChange={(shape) => change({ ...p, layers: p.layers.map((x) => (x.id === l.id ? { ...x, shape, rect: shape === 'circle' ? { ...x.rect, h: (x.rect.w * 1080) / 1920 } : x.rect } : x)) })}
+                    />
+                    <div className="row">
+                      <Button variant="ghost" size="sm" onClick={() => change({ ...p, layers: [...p.layers.filter((x) => x.id !== l.id), l] })}>
+                        Traer al frente
+                      </Button>
+                      <Button variant="ghost" size="sm" icon="trash" onClick={() => (change({ ...p, layers: p.layers.filter((x) => x.id !== l.id) }), setLayerSel(null))}>
+                        Quitar
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+            </>
+          )}
+          {!p.layers.some((l) => l.source === 'gameplay') && (
+            <Button variant="ghost" size="sm" icon="plus" onClick={() => change({ ...p, layers: [...p.layers, { id: newId('L'), source: 'gameplay', rect: { x: 0, y: 0.3, w: 1, h: 0.32 }, shape: 'rect', visible: true }] })}>
+              Añadir capa de juego
+            </Button>
+          )}
+          {p.regions.camera && !p.layers.some((l) => l.source === 'camera') && (
+            <Button variant="ghost" size="sm" icon="plus" onClick={() => change({ ...p, layers: [...p.layers, { id: newId('L'), source: 'camera', rect: { x: 0.05, y: 0.05, w: 0.4, h: 0.13 }, shape: 'rect', visible: true }] })}>
+              Añadir capa de cámara
+            </Button>
+          )}
+
+          {selText && (
+            <>
+              <div className="ed-panel-title">Texto</div>
+              <div className="ed-fields">
+                <input className="input" maxLength={200} value={selText.text} onChange={(e) => change(updateItem(p, 'elements', selText.id, { text: e.target.value }), `txt:${selText.id}`)} />
+                <label className="ed-field">
+                  <span>Tamaño</span>
+                  <input type="range" className="range" min={0.02} max={0.12} step={0.005} value={selText.size} onChange={(e) => change(updateItem(p, 'elements', selText.id, { size: Number(e.target.value) }), `size:${selText.id}`)} />
+                </label>
+                <div className="row">
+                  <label className="ed-field">
+                    <span>Color</span>
+                    <input type="color" value={selText.color} onChange={(e) => change(updateItem(p, 'elements', selText.id, { color: e.target.value }), `col:${selText.id}`)} />
+                  </label>
+                  <Toggle checked={selText.outline} onChange={(v) => change(updateItem(p, 'elements', selText.id, { outline: v }))} label="Contorno" />
+                </div>
+                {!state.editor.font && <p className="muted small">No encuentro la fuente del sistema: los textos no saldrán en la exportación.</p>}
+              </div>
+            </>
+          )}
+          {selAudio && tlSel && (
+            <>
+              <div className="ed-panel-title">{tlSel.track === 'music' ? 'Música' : 'Efecto de sonido'}</div>
+              <label className="ed-field">
+                <span>Volumen {Math.round(selAudio.volume * 100)}%</span>
+                <input type="range" className="range" min={0} max={2} step={0.05} value={selAudio.volume} onChange={(e) => change(updateItem(p, tlSel.track as 'sfx', selAudio.id, { volume: Number(e.target.value) }), `vol:${selAudio.id}`)} />
+              </label>
+            </>
+          )}
+          <div className="ed-panel-title">Audio del clip</div>
+          <label className="ed-field">
+            <span>Volumen {Math.round(p.sourceVolume * 100)}%</span>
+            <input type="range" className="range" min={0} max={2} step={0.05} value={p.sourceVolume} onChange={(e) => change({ ...p, sourceVolume: Number(e.target.value) }, 'srcvol')} />
+          </label>
+
+          <div className="ed-panel-title">Exportación</div>
+          {job ? (
+            <div className="ed-fields">
+              {job.status === 'running' && (
+                <>
+                  <Progress value={job.progress} label="Progreso de la exportación" />
+                  <span className="muted small">Exportando… {Math.round(job.progress * 100)}%</span>
+                  <Button variant="ghost" size="sm" icon="stop" onClick={() => void window.companion.editorCancel(p.id)}>
+                    Cancelar
+                  </Button>
+                </>
+              )}
+              {job.status === 'done' && job.output && (
+                <div className="row">
+                  <Pill tone="ok">Listo</Pill>
+                  <Button variant="secondary" size="sm" icon="folder" onClick={() => void window.companion.revealClip(job.output!)}>
+                    Mostrar MP4
+                  </Button>
+                </div>
+              )}
+              {job.status === 'error' && <Pill tone="bad">La exportación falló. Revisa los registros.</Pill>}
+              {job.status === 'canceled' && <Pill tone="idle">Cancelada</Pill>}
+              {job.warnings.map((w) => (
+                <p key={w} className="muted small">
+                  {w}
+                </p>
+              ))}
+            </div>
+          ) : (
+            <p className="muted small">MP4 1080×1920 en "Clips OBS/Editados". Se usa el vídeo original, no la vista previa.</p>
+          )}
+          <ErrorNote error={render.error} onClose={render.clearError} />
+        </div>
+      </div>
+
+      <div className="ed-tools">
+        <button className="icon-btn" title="Reproducir/Pausa (Espacio)" aria-label={playing ? 'Pausa' : 'Reproducir'} onClick={() => setPlaying((v) => !v)} disabled={!video}>
+          <Glyph name={playing ? 'pause' : 'play'} size={16} />
+        </button>
+        <span className="ed-time">
+          {fmtTime(timeMs)} / {fmtTime(total)}
+        </span>
+        <span className="ed-sep" />
+        <Button variant="ghost" size="sm" icon="scissors" onClick={split}>
+          Dividir
+        </Button>
+        <Button variant="ghost" size="sm" icon="trash" onClick={remove} disabled={!tlSel}>
+          Eliminar
+        </Button>
+        <span className="ed-sep" />
+        <Button variant="ghost" size="sm" icon="text" onClick={addTextItem}>
+          Texto
+        </Button>
+        <Button variant="ghost" size="sm" icon="plus" onClick={() => void addAudioItem('sfx')} disabled={importAudio.pending}>
+          Efecto de sonido
+        </Button>
+        <Button variant="ghost" size="sm" icon="music" onClick={() => void addAudioItem('music')} disabled={importAudio.pending}>
+          Música
+        </Button>
+        <span className="grow" />
+        <button className={`icon-btn ${magnet ? 'icon-btn-on' : ''}`} title="Imán" aria-pressed={magnet} onClick={() => setMagnet((v) => !v)}>
+          <Glyph name="magnet" size={16} />
+        </button>
+        <label className="ed-zoom">
+          <span className="muted small">Zoom</span>
+          <input type="range" className="range" min={15} max={300} step={5} value={pxPerSec} onChange={(e) => setPxPerSec(Number(e.target.value))} />
+        </label>
+      </div>
+      <ErrorNote error={importAudio.error} onClose={importAudio.clearError} />
+      <Timeline project={p} timeMs={timeMs} pxPerSec={pxPerSec} magnet={magnet} selected={tlSel} onSelect={(s) => (setTlSel(s), setLayerSel(null))} onSeek={seek} onChange={change} />
+      <p className="muted small ed-keys">
+        Atajos: Espacio reproducir · S dividir · Supr eliminar · T texto · ←/→ mover 0,1 s (Mayús 1 s) · Cmd/Ctrl+Z deshacer · Mayús+Cmd/Ctrl+Z rehacer
+      </p>
+    </div>
+  )
+}
+
+function Toggle(props: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+  return (
+    <div className="ed-toggle">
+      <span>{props.label}</span>
+      <Switch {...props} />
+    </div>
+  )
+}
+
+/** Miniatura 9:16 de una plantilla. */
+function TemplateThumb({ t }: { t: LayoutTemplate }) {
+  return (
+    <svg viewBox="0 0 90 160" className="ed-thumb" aria-hidden>
+      <rect width="90" height="160" rx="6" className={t.background.kind === 'blur' ? 'ed-thumb-blur' : 'ed-thumb-bg'} />
+      {t.layers.map((l) =>
+        l.shape === 'circle' ? (
+          <ellipse key={l.id} cx={(l.rect.x + l.rect.w / 2) * 90} cy={(l.rect.y + l.rect.h / 2) * 160} rx={(l.rect.w / 2) * 90} ry={(l.rect.h / 2) * 160} className="ed-thumb-cam" />
+        ) : (
+          <rect key={l.id} x={l.rect.x * 90} y={l.rect.y * 160} width={l.rect.w * 90} height={l.rect.h * 160} className={l.source === 'camera' ? 'ed-thumb-cam' : 'ed-thumb-game'} />
+        )
+      )}
+    </svg>
+  )
+}
+
+export type { TrackKind }

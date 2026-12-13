@@ -28,6 +28,7 @@ import { SecretStore, type CryptoBackend } from './secrets'
 import { DEFAULT_PORTS, SettingsStore } from './settings'
 import { detectGpuNames, detectLinkType } from './system'
 import { FeatureHub } from './hub'
+import { EditorService } from './editor/service'
 import type { FetchFn } from './cloud/oauth'
 
 export interface CoreDeps {
@@ -54,6 +55,7 @@ export class CompanionCore extends EventEmitter {
   readonly obsInstall: ObsInstall
   readonly obs: ObsController
   readonly hub: FeatureHub
+  readonly editor: EditorService
   private readonly log: ScopedLogger
   private lastPeerClipRequests: number | null = null
   private discovery: Discovery | null = null
@@ -87,7 +89,8 @@ export class CompanionCore extends EventEmitter {
       busy: null,
       netTest: { running: false, step: null, result: null },
       notice: null,
-      features: undefined as never
+      features: undefined as never,
+      editor: undefined as never
     }
     this.hub = new FeatureHub({
       obs: this.obs,
@@ -109,6 +112,9 @@ export class CompanionCore extends EventEmitter {
       role: () => this.settings.get().role
     })
     this.state.features = this.hub.get()
+    this.editor = new EditorService({ rootDir: join(deps.userDataDir, 'editor'), clipsDir: () => this.hub.get().clipsDir, log: deps.logger.scope('editor') })
+    this.state.editor = this.editor.state()
+    this.editor.on('change', () => this.patch({ editor: this.editor.state() }))
     this.obs.on('status', (s) => this.patch({ obs: s }))
     this.obs.on('connected', () => {
       void this.hub.refreshTransitions().catch(() => undefined)
@@ -145,6 +151,7 @@ export class CompanionCore extends EventEmitter {
     })
     this.log.info('Arranque', { install, linkType, gpus })
     await this.hub.start()
+    await this.editor.start().catch((e) => this.log.warn('Editor', { e: String(e) }))
     if (this.settings.get().role) await this.startRoleServices()
     // Si OBS ya está abierto y tenemos contraseña, conectamos sin tocar nada.
     const pw = this.secrets.has('obs.websocketPassword') ? this.secrets.get('obs.websocketPassword') : null
@@ -153,6 +160,7 @@ export class CompanionCore extends EventEmitter {
 
   async stop(): Promise<void> {
     this.hub.stop()
+    this.editor.stop()
     this.stopRoleServices()
     await this.obs.disconnect()
   }

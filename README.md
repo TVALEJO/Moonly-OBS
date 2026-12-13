@@ -27,6 +27,7 @@ Como no hay certificado de pago, el sistema avisa la primera vez. Es normal:
 | 3 | *Clips* | Atajo de clip (por defecto `Cmd/Ctrl+Alt+C`, también desde la PC de juego) que guarda el replay buffer en `Escritorio/Clips OBS`, y cola de subida a Google Drive, YouTube (siempre como privado) o cualquier nube vía rclone. |
 | 4 | *Escenas* | Plantillas de escenas (Juego, Empezamos, Vuelvo enseguida, Final; atajos `Cmd/Ctrl+Alt+1..4`), micrófono guiado con filtros y ganancia sugerida, transiciones (corte, fundido, stinger) y copias de seguridad de la configuración de OBS. |
 | 5 | *Plugins* | Catálogo versionado y verificado (sha256) de plugins populares: instala, actualiza, deshace y desinstala, comprobando compatibilidad con tu OBS. |
+| Editor 1 | *Editor* (y botón *Editar* en cada clip) | Convierte un clip en vídeo vertical 1080×1920: zonas de juego y cámara, 5 plantillas (Desenfoque, Cámara circular, Cámara pequeña, Top Split, Bottom Split) y las tuyas propias, línea de tiempo con 6 pistas, textos, efectos de sonido y música, deshacer/rehacer y autoguardado. Exporta un MP4 a `Clips OBS/Editados` con ffmpeg. Todo en local, sin marca de agua. |
 | 6 | *Inicio* | Panel principal con estado de OBS, directo/grabación, bitrate y accesos rápidos; ejecutables para Mac y Windows. |
 
 ### Subida a la nube (opcional)
@@ -42,6 +43,31 @@ Google exige que cada usuario use **su propio ID de cliente OAuth** (no se inclu
 Para Drive se usa el permiso mínimo `drive.file` (solo ve los archivos que sube la app). **Cuota de YouTube:** por defecto la API permite unas 100 subidas al día por proyecto; si Google rechaza una subida por cuota, la app lo avisa y la reintenta más tarde (cada 6 h).
 
 **Otras nubes (OneDrive, Dropbox, S3…):** instala [rclone](https://rclone.org/downloads/), configura un remoto con `rclone config` y escribe en la app `remoto:carpeta` (por ejemplo `onedrive:Clips`).
+
+### Editor de clips
+
+Necesita **ffmpeg 7 o posterior** instalado (no se incluye en la app):
+
+- Mac: `brew install ffmpeg`
+- Windows: `winget install ffmpeg` (o descarga desde [ffmpeg.org](https://ffmpeg.org/download.html))
+
+La app lo busca en el `PATH` y en las rutas habituales (Homebrew, WinGet, `C:\ffmpeg\bin`). Si no lo encuentra, el editor muestra un aviso con el botón *Buscar de nuevo*.
+
+Cómo se usa: en *Clips* pulsa **Editar** en un clip, marca en *Vídeo original* dónde está el juego y dónde tu cámara, elige una plantilla, recorta en la línea de tiempo y pulsa **Exportar MP4**.
+
+Atajos de teclado:
+
+| Tecla | Acción |
+| --- | --- |
+| Espacio | Reproducir |
+| S | Dividir |
+| Supr | Eliminar |
+| T | Texto |
+| ← / → | Moverse 0,1 s (con Mayús, 1 s) |
+| Cmd/Ctrl+Z | Deshacer |
+| Mayús+Cmd/Ctrl+Z | Rehacer |
+
+Los proyectos se guardan solos en la carpeta de datos de la app (`editor/projects`). La vista previa usa una copia ligera de 540p y la exportación usa siempre el vídeo original.
 
 ### Plugins
 

@@ -1,5 +1,7 @@
 import type { SerializedError } from './errors'
 import type { FeaturesState } from '../main/hub'
+import type { EditorState } from '../main/editor/service'
+import type { EditorProject } from './editor/model'
 import type { CloudProviderId, Goal, MicPreset, Platform, PresetSummary, Quality, SceneTemplateResult, TransitionChoice } from './features'
 import type {
   AppSettings,
@@ -37,6 +39,7 @@ export interface AppState {
   /** Mensaje informativo/éxito para el usuario. */
   notice: { kind: 'success' | 'info' | 'warning'; text: string; at: number } | null
   features: FeaturesState
+  editor: EditorState
 }
 
 /** API expuesta al renderer por el preload (contextBridge). */
@@ -95,9 +98,19 @@ export interface CompanionApi {
   rollbackPlugin(id: string): Promise<IpcRes<null>>
   uninstallPlugin(id: string): Promise<IpcRes<null>>
   openPluginPage(id: string): Promise<IpcRes<null>>
+  // ---- Editor de clips
+  editorOpen(clip: string): Promise<IpcRes<EditorProject>>
+  editorLoad(id: string): Promise<IpcRes<EditorProject>>
+  editorSave(project: EditorProject): Promise<IpcRes<number>>
+  editorImportAudio(id: string): Promise<IpcRes<{ asset: string; durationMs: number } | null>>
+  editorRender(id: string): Promise<IpcRes<null>>
+  editorCancel(id: string): Promise<IpcRes<null>>
+  editorSaveTemplate(projectId: string, name: string): Promise<IpcRes<null>>
+  editorDeleteTemplate(id: string): Promise<IpcRes<null>>
+  editorLocateFfmpeg(): Promise<IpcRes<null>>
 }
 
-export type HelpTopic = 'twitchKey' | 'youtubeKey' | 'googleConsole' | 'ndiRuntime' | 'rclone' | 'youtubeQuota'
+export type HelpTopic = 'twitchKey' | 'youtubeKey' | 'googleConsole' | 'ndiRuntime' | 'rclone' | 'youtubeQuota' | 'ffmpeg'
 
 export type IpcRes<T> = { ok: true; data: T } | { ok: false; error: SerializedError }
 

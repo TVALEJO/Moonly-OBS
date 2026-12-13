@@ -1,0 +1,33 @@
+# OBS Companion — reglas de trabajo
+
+App privada Electron + TypeScript + React + Vite que controla OBS por obs-websocket v5.
+Textos de la interfaz y errores en español. Estilo visual: violeta nocturno, sin emojis, iconos SVG propios.
+
+## Reglas generales
+- La app ya funciona: cambios pequeños y aditivos. No reemplaces archivos completos ni cambies
+  métodos IPC existentes; añade los nuevos al lado.
+- Antes de tocar nada, corre los tests (`npm test`, son las pruebas de humo) y confirma que pasan.
+  Vuelve a correrlos tras cada fase, junto con `npm run typecheck` y `npm run build`.
+- Una fase a la vez: plan, implementación, pruebas, commit (en español) y resumen.
+  No avances con la fase anterior rota.
+- Dependencias mínimas. Verifica en la documentación vigente (o en la herramienta instalada,
+  p. ej. `ffmpeg -h filter=X`) cualquier librería, filtro de ffmpeg o API antes de usarla. No inventes nada;
+  si algo no está documentado, dilo.
+
+## Seguridad
+- Nada escucha fuera de 127.0.0.1. El editor no abre puertos: habla por IPC con el proceso principal.
+- Toda entrada IPC se valida en `src/main/index.ts` (y el proyecto del editor con `validateProject`).
+  Sólo se aceptan llamadas de nuestra propia ventana.
+- Rutas confinadas: clips en "Clips OBS", proyectos/proxies/recursos en `userData/editor`.
+  Comprueba siempre con `isInside` antes de leer, servir o borrar un archivo.
+- Procesos externos (ffmpeg, ffprobe, rclone…) con `spawn`/`execFile` y lista de argumentos, nunca shell.
+- Errores internos sólo en los registros rotados; la interfaz recibe un `AppError` con mensaje en español.
+- Secretos en el llavero del sistema (safeStorage), nunca en texto plano, registros ni repositorio.
+
+## Editor de clips (src/shared/editor, src/main/editor, EditorScreen)
+- El proyecto es un JSON versionado: tiempos en ms, coordenadas normalizadas 0..1, lienzo 1080×1920.
+- La vista previa y el render salen del MISMO JSON usando las mismas funciones puras de geometría
+  (`src/shared/editor/geometry.ts`); las fixtures de `tests/fixtures/editor` comprueban que coinciden.
+- `buildRenderPlan(project)` es pura y genera el grafo para `-/filter_complex <archivo>`
+  (ffmpeg ≥ 7; en versiones antiguas `-filter_complex_script`).
+- La vista previa usa un proxy de ~540p; el render final usa siempre el original.
