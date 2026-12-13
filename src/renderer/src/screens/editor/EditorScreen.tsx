@@ -8,7 +8,8 @@ import { Glyph } from '../../components/icons'
 import { Button, Card, Empty, ErrorNote, Pill, Progress, Segmented, Switch } from '../../components/ui'
 import { fmtDate, fmtDuration } from '../../format'
 import { useAction } from '../../store'
-import { loadEditorFont, Preview, SourceView } from './Canvas'
+import { loadCaptionFonts, loadEditorFont, Preview, SourceView } from './Canvas'
+import { CaptionsPanel } from './CaptionsPanel'
 import { fmtTime, Timeline, type TimelineSel } from './Timeline'
 
 export function EditorScreen({ state, openClip, onOpened }: { state: AppState; openClip: string | null; onOpened: () => void }) {
@@ -166,6 +167,7 @@ function Workspace({ state, initial, onClose }: { state: AppState; initial: Edit
 
   useEffect(() => {
     void loadEditorFont().then(setFontOk)
+    void loadCaptionFonts()
   }, [])
 
   // ---- reproducción
@@ -522,6 +524,20 @@ function Workspace({ state, initial, onClose }: { state: AppState; initial: Edit
               </label>
             </>
           )}
+          <CaptionsPanel
+            state={state}
+            project={p}
+            latest={() => projRef.current}
+            selectedId={tlSel?.track === 'subtitles' ? tlSel.id : null}
+            change={change}
+            save={async () => {
+              const cur = projRef.current
+              const r = await window.companion.editorSave(cur)
+              if (r.ok) savedRef.current = cur
+              else setSaveError(r.error)
+              return r.ok
+            }}
+          />
           <div className="ed-panel-title">Audio del clip</div>
           <label className="ed-field">
             <span>Volumen {Math.round(p.sourceVolume * 100)}%</span>

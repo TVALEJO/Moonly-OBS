@@ -53,7 +53,9 @@ export function registerMediaProtocol(editor: EditorService): void {
     const size = statSync(file).size
     const type = TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream'
     const range = parseRange(req.headers.get('range'), size)
-    const headers: Record<string, string> = { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' }
+    // Las fuentes (FontFace) se piden en modo CORS. Sólo nuestra ventana carga páginas en esta sesión
+    // y el protocolo sólo sirve archivos que autoriza mediaFile(), así que basta con permitir la lectura.
+    const headers: Record<string, string> = { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' }
     if (req.headers.get('range') && !range) return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}` } })
     const [start, end] = range ?? [0, size - 1]
     headers['Content-Length'] = String(end - start + 1)

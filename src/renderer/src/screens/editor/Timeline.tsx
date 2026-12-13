@@ -7,7 +7,7 @@ import { startDrag } from './Canvas'
 
 export type TimelineSel = { track: TrackKind; id: string } | null
 
-const SOON: Partial<Record<TrackKind, string>> = { subtitles: 'Subtítulos automáticos: próxima fase', effects: 'Zoom, flash y vibración: próxima fase' }
+const SOON: Partial<Record<TrackKind, string>> = { subtitles: 'Genera los subtítulos en el panel Subtítulos', effects: 'Zoom, flash y vibración: próxima fase' }
 const LABEL_W = 132
 
 export function fmtTime(ms: number): string {
@@ -84,6 +84,7 @@ export function Timeline(props: {
     if (track === 'video') return `Clip ${fmtTime(it.inMs)}`
     if (track === 'elements') return it.text || 'Texto'
     if (track === 'sfx' || track === 'music') return it.asset
+    if (track === 'subtitles') return it.words.map((w: { text: string }) => w.text).join(' ')
     return ''
   }
 

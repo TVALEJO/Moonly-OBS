@@ -173,3 +173,19 @@ describe.skipIf(!ffmpeg)('Subtítulos: libass real coincide con la vista previa'
     expect(Math.abs((b.x0 + b.x1 + 1) / 2 - 540)).toBeLessThanOrEqual(5)
   })
 })
+
+describe('Subtítulos: operaciones de la línea de tiempo', () => {
+  it('mover un bloque desplaza sus palabras; recortar y dividir reparten las palabras', async () => {
+    const { createProject } = await import('../src/shared/editor/model')
+    const { moveItem, splitAt, trimItem } = await import('../src/shared/editor/templates')
+    let p = createProject('0123456789abcdef', 'x', { clip: '/c.mp4', width: 1280, height: 720, durationMs: 10_000, fps: 30, hasAudio: true })
+    const cue: CaptionItem = { id: 'c1', startMs: 1000, durationMs: 1000, words: [{ text: 'uno', startMs: 1000, endMs: 1400 }, { text: 'dos', startMs: 1500, endMs: 1900 }] }
+    p = { ...p, tracks: { ...p.tracks, subtitles: [cue] } }
+    const moved = moveItem(p, 'subtitles', 'c1', 3000).tracks.subtitles[0]!
+    expect(moved.words.map((w) => [w.startMs, w.endMs])).toEqual([[3000, 3400], [3500, 3900]])
+    const parts = splitAt(p, 'subtitles', 'c1', 1450).tracks.subtitles
+    expect(parts.map((c) => c.words.map((w) => w.text))).toEqual([['uno'], ['dos']])
+    const trimmed = trimItem(p, 'subtitles', 'c1', 'end', -400).tracks.subtitles[0]!
+    expect(trimmed.words.map((w) => w.text)).toEqual(['uno'])
+  })
+})

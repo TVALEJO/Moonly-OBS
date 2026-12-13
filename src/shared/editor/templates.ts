@@ -1,4 +1,5 @@
 /** Plantillas de composición 9:16 y operaciones puras de edición. */
+import type { CaptionItem } from './captions'
 import {
   CANVAS,
   clamp,
@@ -98,7 +99,16 @@ export function clampToTimeline(p: EditorProject): EditorProject {
     items
       .filter((i) => i.startMs < total - MIN_ITEM_MS / 2)
       .map((i) => ({ ...i, durationMs: Math.max(MIN_ITEM_MS, Math.min(i.durationMs, total - i.startMs)) }))
-  return { ...p, tracks: { ...p.tracks, elements: fit(p.tracks.elements), sfx: fit(p.tracks.sfx), effects: fit(p.tracks.effects), subtitles: fit(p.tracks.subtitles), music: fit(p.tracks.music) } }
+  return { ...p, tracks: { ...p.tracks, elements: fit(p.tracks.elements), sfx: fit(p.tracks.sfx), effects: fit(p.tracks.effects), subtitles: fit(p.tracks.subtitles).map(fitWords), music: fit(p.tracks.music) } }
+}
+
+/** Deja en un bloque de subtítulos sólo las palabras cuyo centro cae dentro, con tiempos recortados. */
+export function fitWords(c: CaptionItem): CaptionItem {
+  const end = c.startMs + c.durationMs
+  const words = c.words
+    .filter((w) => (w.startMs + w.endMs) / 2 >= c.startMs && (w.startMs + w.endMs) / 2 < end)
+    .map((w) => ({ ...w, startMs: clamp(w.startMs, c.startMs, end), endMs: clamp(w.endMs, c.startMs, end) }))
+  return words.length === c.words.length && words.every((w, i) => w.startMs === c.words[i]!.startMs && w.endMs === c.words[i]!.endMs) ? c : { ...c, words }
 }
 
 /** Divide el elemento que está bajo `atMs`. Devuelve el proyecto sin cambios si no hay nada que dividir. */
@@ -124,7 +134,18 @@ export function removeItem(p: EditorProject, kind: TrackKind, itemId: string): E
 /** Mueve un elemento (en vídeo, reordena el segmento). */
 export function moveItem(p: EditorProject, kind: TrackKind, itemId: string, startMs: number): EditorProject {
   // En vídeo sólo importa el orden: el segmento queda antes de los que empiezan después de startMs.
-  return mapTrack(p, kind, (items) => items.map((i) => (i.id === itemId ? { ...i, startMs: kind === 'video' ? startMs - 0.5 : Math.max(0, Math.round(startMs)) } : i)))
+  return mapTrack(p, kind, (items) =>
+    items.map((i) => {
+      if (i.id !== itemId) return i
+      const next = { ...i, startMs: kind === 'video' ? startMs - 0.5 : Math.max(0, Math.round(startMs)) }
+      // Las palabras de un subtítulo viajan con su bloque.
+      if (kind === 'subtitles') {
+        const d = next.startMs - i.startMs
+        ;(next as CaptionItem).words = (i as CaptionItem).words.map((w) => ({ ...w, startMs: w.startMs + d, endMs: w.endMs + d }))
+      }
+      return next
+    })
+  )
 }
 
 /**

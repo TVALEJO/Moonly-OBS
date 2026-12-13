@@ -47,7 +47,7 @@ function optPlatform(v: unknown): any {
 if (!app.isPackaged && process.env.OC_USER_DATA) app.setPath('userData', process.env.OC_USER_DATA)
 
 // Protocolo propio de sólo lectura para que el editor reproduzca proxies y audios (con Range).
-protocol.registerSchemesAsPrivileged([{ scheme: MEDIA_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }])
+protocol.registerSchemesAsPrivileged([{ scheme: MEDIA_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }])
 
 if (!app.requestSingleInstanceLock()) {
   app.quit()

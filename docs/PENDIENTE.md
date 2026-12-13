@@ -9,7 +9,7 @@
 - [x] **Fase 5:** gestor de plugins con catálogo verificado.
 - [x] **Fase 6:** pantalla principal final, empaquetado .dmg universal y .exe, CI.
 - [x] **Editor, Fase 1:** editor base (proyecto JSON, proxy, plantillas, línea de tiempo, deshacer/rehacer, export MP4).
-- [ ] **Editor, Fase 2:** subtítulos con marcas de tiempo por palabra (faster-whisper u otra opción local), estilos y ASS/libass con fuentes OFL.
+- [x] **Editor, Fase 2:** subtítulos con faster-whisper (palabra a palabra), estilos, edición y ASS/libass con fuentes OFL.
 - [ ] **Editor, Fase 3:** momentos automáticos en grabaciones largas (picos de audio, palabras clave, cambios de escena).
 - [ ] **Editor, Fase 4:** detección de cámara con OpenCV, efectos (zoom, flash, vibración), ducking de la música, exportación por lotes con presets.
 
@@ -65,3 +65,19 @@
 - Las pistas *Efectos* y *Subtítulos* existen en el proyecto pero quedan para las fases 2 y 4 del editor.
 - El render usa `libx264` si está disponible; si no, VideoToolbox en Mac o Media Foundation en Windows (`h264_mf` no se ha probado en una PC Windows real).
 - No se ha probado con clips de OBS en formato `hybrid_mp4` reales ni con VFR. ffprobe y `fps=` deberían cubrirlos.
+
+## Editor de clips (Fase 2: subtítulos)
+
+**Verificado:**
+- faster-whisper 1.2.1 + modelo "small" en CPU (Mac, sin GPU): 6 s de voz en español en ≈4,5 s, con palabras y tiempos.
+- libass real: en las 4 fuentes la línea base y la altura de mayúsculas coinciden con la vista previa (±2 px), con una carpeta de fuentes llena de caracteres que hay que escapar.
+- Flujo completo en tests: voz → palabras → bloques → MP4 con el texto en la franja calculada.
+- En la app real (CDP): *Instalar subtítulos* (venv + pip), *Generar*, estilo *Impacto*, exportar. La captura de la vista previa y el fotograma del MP4 coinciden en fuente, cortes, palabra activa, posición y contorno.
+
+**Sin verificar en hardware real:** CUDA en Windows (cuBLAS/cuDNN) y la caída a CPU con una GPU real; la detección de juego a pantalla completa (sólo con tests de la lógica); la instalación con el lanzador `py` de Windows.
+
+**Limitaciones:**
+- Si recortas el vídeo después de generar los subtítulos, no se reajustan solos: muévelos o vuelve a generarlos.
+- Un bloque tiene como mucho 2 líneas; las palabras muy largas pueden salirse de los lados (igual en la vista previa y en el MP4).
+- La primera transcripción descarga el modelo (huggingface.co) y necesita internet.
+- El desplazamiento horizontal de las fuentes inclinadas (Bangers) puede variar 2-4 px entre canvas y libass.

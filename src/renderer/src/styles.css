@@ -1772,3 +1772,15 @@ code {
     max-height: none;
   }
 }
+
+/* ---------- Editor: subtítulos ---------- */
+.ed-caption-box { position: absolute; left: 4%; right: 4%; border: 1px dashed rgba(167, 139, 250, 0.7); border-radius: 6px; cursor: ns-resize; }
+.ed-caption-box:hover { background: rgba(167, 139, 250, 0.08); }
+.ed-item-subtitles { background: rgba(167, 139, 250, 0.28); border-color: rgba(167, 139, 250, 0.7); }
+.ed-cap-presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.ed-cap-preset { padding: 8px 4px; border-radius: 8px; border: 1px solid var(--border, rgba(255,255,255,0.1)); background: #0b0814; color: #fff; cursor: pointer; font-size: 15px; line-height: 1.1; text-align: center; text-shadow: 0 0 2px #000, 0 0 2px #000; }
+.ed-cap-preset-on { border-color: #a78bfa; box-shadow: 0 0 0 1px #a78bfa inset; }
+.ed-cap-preset small { display: block; font-family: inherit; font-size: 10px; opacity: 0.7; text-shadow: none; margin-top: 3px; }
+.ed-cap-text { width: 100%; min-height: 64px; resize: vertical; }
+.ed-cap-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ed-cap-row label { display: flex; gap: 6px; align-items: center; font-size: 12px; }

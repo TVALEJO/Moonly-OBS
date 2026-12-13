@@ -67,6 +67,21 @@ Atajos de teclado:
 | Cmd/Ctrl+Z | Deshacer |
 | Mayús+Cmd/Ctrl+Z | Rehacer |
 
+#### Subtítulos automáticos (faster-whisper)
+
+En el panel *Subtítulos* del editor pulsa **Instalar subtítulos**: la app crea su propio entorno de Python (en su carpeta de datos, `editor/whisper`) e instala `faster-whisper 1.2.1`. El modelo de Whisper se descarga la primera vez que pulsas **Generar subtítulos** ("small" ≈ 486 MB, recomendado). Todo se transcribe en local.
+
+Después puedes elegir un estilo (Clásico, Impacto, Karaoke, Neón, Cómic, Simple), cambiar fuente, tamaño, colores, mayúsculas y palabras por bloque, arrastrar los subtítulos en la vista previa y editar el texto de cada bloque. Se queman en el MP4 con libass usando fuentes OFL incluidas (Anton, Bebas Neue, Archivo Black, Bangers).
+
+**Instalación en Windows 10/11:**
+
+1. **ffmpeg 7 o posterior en el PATH**: `winget install ffmpeg` y abre de nuevo la app. Comprueba que tiene libass con `ffmpeg -hide_banner -filters | findstr subtitles` (las compilaciones "full" de gyan.dev o BtbN lo incluyen).
+2. **Python 3.9 o posterior** desde [python.org](https://www.python.org/downloads/). En el instalador marca **"Add python.exe to PATH"**. La app usa el lanzador `py -3` si existe.
+3. En el editor: *Subtítulos → Instalar subtítulos*.
+4. **GPU NVIDIA (opcional, mucho más rápido):** faster-whisper necesita **cuBLAS para CUDA 12** y **cuDNN 9 para CUDA 12** ([documentación de faster-whisper](https://github.com/SYSTRAN/faster-whisper#gpu)). En Windows no se instalan con pip: o bien instala el CUDA Toolkit 12 y cuDNN 9 desde la web de NVIDIA, o descarga el paquete de librerías que recomienda la propia documentación (repositorio *whisper-standalone-win* de Purfview, release `libs`) y copia las DLL a una carpeta que esté en el `PATH`. Reinicia la app. Si las librerías faltan o fallan, la app transcribe con la CPU (int8) y te avisa.
+
+Sin GPU NVIDIA se usa la CPU con int8 y el modelo "small" (puede tardar más que la duración del clip). Como esta PC también se usa para jugar, activa **Transcribir con baja prioridad**; además, si hay un juego a pantalla completa, la app baja la prioridad sola.
+
 Los proyectos se guardan solos en la carpeta de datos de la app (`editor/projects`). La vista previa usa una copia ligera de 540p y la exportación usa siempre el vídeo original.
 
 ### Plugins

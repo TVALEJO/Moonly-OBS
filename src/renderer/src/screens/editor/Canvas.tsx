@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 
 import { composition, type Placement } from '@shared/editor/geometry'
 import { rectGuides, resizeRect, snapRectMove } from '@shared/editor/history'
 import { CANVAS, clamp, type EditorProject, type Layer, type Rect } from '@shared/editor/model'
+import { CAPTION_FONT_IDS, captionFrames, captionLayout, cueLines, displayWord, wordHighlighted, type CaptionFontId } from '@shared/editor/captions'
 
 export const FONT_FAMILY = 'OCEditorFont'
 const PREVIEW_SCALE = 0.5 // lienzo interno 540×960
@@ -41,6 +42,64 @@ export function loadEditorFont(): Promise<boolean> {
     })
     .catch(() => false)
   return fontPromise
+}
+
+const capFamily = (id: CaptionFontId) => `OCCap-${id}`
+let capFontsPromise: Promise<boolean> | null = null
+/** Carga las fuentes OFL de los subtítulos (las mismas que usa libass al exportar). */
+export function loadCaptionFonts(): Promise<boolean> {
+  capFontsPromise ??= Promise.all(
+    CAPTION_FONT_IDS.map((id) =>
+      new FontFace(capFamily(id), `url(oc-media://font/${id})`).load().then((f) => {
+        document.fonts.add(f)
+        return true
+      })
+    )
+  )
+    .then(() => true)
+    .catch(() => false)
+  return capFontsPromise
+}
+
+/**
+ * Subtítulos como libass: misma altura de línea (Fontsize), misma línea base, centrado por línea,
+ * contorno debajo de todo el relleno y la palabra activa con el color de resaltado.
+ */
+export function drawCaptions(ctx: CanvasRenderingContext2D, p: EditorProject, tMs: number): void {
+  const st = p.captions
+  const cue = p.tracks.subtitles.find((c) => tMs >= c.startMs && tMs < c.startMs + c.durationMs && c.words.length)
+  if (!cue) return
+  const frame = captionFrames(cue, st.mode).find((f) => tMs >= f.startMs && tMs < f.endMs)
+  const active = frame?.active ?? -1
+  const words = cue.words.map((w) => displayWord(st, w.text))
+  const lines = cueLines(words)
+  const lay = captionLayout(st, lines.length)
+  ctx.save()
+  ctx.font = `${lay.emPx}px "${capFamily(st.font)}"`
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'alphabetic'
+  const placed = lines.map((ln, li) => {
+    const text = ln.map((i) => words[i]).join(' ')
+    const x0 = lay.cx - ctx.measureText(text).width / 2
+    let prefix = ''
+    return ln.map((i) => {
+      const x = x0 + (prefix ? ctx.measureText(prefix + ' ').width : 0)
+      prefix = prefix ? `${prefix} ${words[i]}` : words[i]!
+      return { i, x, y: lay.baselines[li]! }
+    })
+  })
+  if (lay.outlinePx) {
+    ctx.lineJoin = 'round'
+    ctx.lineWidth = lay.outlinePx * 2
+    ctx.strokeStyle = '#000'
+    for (const ln of placed) for (const w of ln) ctx.strokeText(words[w.i]!, w.x, w.y)
+  }
+  for (const ln of placed)
+    for (const w of ln) {
+      ctx.fillStyle = wordHighlighted(st.mode, w.i, active) ? st.highlight : st.color
+      ctx.fillText(words[w.i]!, w.x, w.y)
+    }
+  ctx.restore()
 }
 
 function drawPlacement(ctx: CanvasRenderingContext2D, video: HTMLVideoElement, pl: Placement, kx: number, ky: number): void {
@@ -96,6 +155,7 @@ export function drawComposition(ctx: CanvasRenderingContext2D, video: HTMLVideoE
     if (comp.background.kind === 'blur') drawBlurredBackground(ctx, video, comp.background.placement, kx, ky, comp.background.blur.previewPx * PREVIEW_SCALE)
     for (const l of comp.layers) drawPlacement(ctx, video, l, kx, ky)
   }
+  drawCaptions(ctx, p, tMs)
   for (const t of comp.texts) {
     if (tMs < t.startMs || tMs >= t.endMs) continue
     ctx.font = `${t.fontPx}px ${fontOk ? FONT_FAMILY : '"Arial Black", sans-serif'}`
@@ -196,6 +256,18 @@ export function Preview(props: {
     )
   }
 
+  /** Arrastre vertical del bloque de subtítulos (cambia la posición de todos). */
+  const dragCaptions = (e: RPointerEvent) => {
+    const y0 = p.captions.y
+    startDrag(e, (_dx, dy) => {
+      const { height } = size()
+      const cur = latest.current.project
+      latest.current.onChange({ ...cur, captions: { ...cur.captions, y: clamp(y0 + dy / height, 0.15, 0.98) } }, 'captions:y')
+    })
+  }
+  const cueNow = p.tracks.subtitles.find((c) => props.timeMs >= c.startMs && props.timeMs < c.startMs + c.durationMs && c.words.length)
+  const capLay = cueNow ? captionLayout(p.captions, cueLines(cueNow.words.map((w) => w.text)).length) : null
+
   const pct = (v: number) => `${v * 100}%`
   const visibleTexts = p.tracks.elements.filter((t) => props.timeMs >= t.startMs && props.timeMs < t.startMs + t.durationMs)
 
@@ -226,6 +298,14 @@ export function Preview(props: {
             </div>
           )
         })}
+      {capLay && (
+        <div
+          className="ed-caption-box"
+          style={{ top: pct((capLay.bottom - capLay.sizePx * capLay.baselines.length) / CANVAS.height), height: pct((capLay.sizePx * capLay.baselines.length) / CANVAS.height) }}
+          onPointerDown={dragCaptions}
+          title="Arrastra para mover los subtítulos"
+        />
+      )}
       {visibleTexts.map((t) => (
         <div
           key={t.id}
