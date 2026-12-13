@@ -185,6 +185,23 @@ describe('E2E: PC de juego ↔ PC de emisión (OBS falsos, red real por loopback
     expect(filters.every((f) => f.startsWith('Companion - '))).toBe(true)
   }, 30_000)
 
+  it('Configurar todo: devuelve cada paso con lo hecho y lo pendiente, sin pararse en un fallo', async () => {
+    mac.updateSettings({ transport: 'ndi' })
+    obsGame.handlers.GetSourceFilterKindList = () => ({ sourceFilterKinds: ['ndi_filter', 'noise_suppress_filter_v2', 'expander_filter', 'basic_eq_filter', 'compressor_filter', 'limiter_filter'] })
+    const steps = await mac.setupAll({ micPreset: 'asmr', quality: 'alta' })
+    expect(steps.map((s) => s.title)).toEqual([
+      'PC de juego: capturar y enviar juego y audio',
+      'Escenas Iniciando, Ya volvemos y Fin',
+      'Micrófono en la PC de juego',
+      'Emisión a Kick desde esta Mac',
+      'Transición suave'
+    ])
+    expect(steps[0]!.ok).toBe(true)
+    expect(steps[2]).toMatchObject({ ok: true, detail: expect.stringMatching(/^Filtros aplicados/) })
+    // Sin clave de Kick guardada, ese paso queda pendiente con una explicación en español.
+    expect(steps[3]).toMatchObject({ ok: false, detail: expect.stringMatching(/Kick/) })
+  }, 60_000)
+
   it('si la PC de juego no tiene DistroAV, error claro', async () => {
     obsGame.handlers.GetSourceFilterKindList = () => ({ sourceFilterKinds: [] })
     mac.updateSettings({ transport: 'ndi' })

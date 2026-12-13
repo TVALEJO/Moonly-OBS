@@ -165,6 +165,10 @@ function registerIpc(c: CompanionCore): void {
     measureMic: () => h.measureMic(),
     applyMic: (p: unknown, g: unknown) => h.applyMic(oneOf(p, ['suave', 'normal', 'fuerte', 'asmr'], 'preset'), typeof g === 'number' ? g : 0),
     remoteMicInfo: () => c.remoteMicInfo(),
+    setupAll: (o: unknown) => {
+      const r = (o ?? {}) as { micPreset?: unknown; quality?: unknown }
+      return c.setupAll({ micPreset: oneOf(r.micPreset, ['suave', 'normal', 'fuerte', 'asmr'], 'preset'), quality: oneOf(r.quality, ['alta', 'media', 'baja'], 'calidad') })
+    },
     remoteMicDevice: (id: unknown) => c.remoteMicDevice(str(id, 'micro', 500)).then(() => null),
     remoteMicApply: (p: unknown, g: unknown) => c.remoteMicApply(oneOf(p, ['suave', 'normal', 'fuerte', 'asmr'], 'preset'), typeof g === 'number' && Number.isFinite(g) ? g : 0),
     remoteMicMeasure: () => c.remoteMicMeasure(),

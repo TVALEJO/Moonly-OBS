@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events'
 import { join } from 'node:path'
 import { AppError, serializeError, toAppError } from '@shared/errors'
 import type { AppState } from '@shared/state'
-import type { AppSettings, NetTestResult, PeerStatus, RemoteMicInfo, Role, TransportRequest } from '@shared/types'
+import type { AppSettings, NetTestResult, PeerStatus, RemoteMicInfo, Role, SetupStep, TransportRequest } from '@shared/types'
 import type { MicPreset } from '@shared/features'
 import { analyzeNetTest } from './nettest/analyze'
 import { runUdpProbe, UdpEchoServer } from './nettest/udp'
@@ -456,6 +456,53 @@ export class CompanionCore extends EventEmitter {
     if (!this.hub.getState().mic.metering) await this.hub.setMetering(true)
     const m = this.hub.getState().mic
     return { devices: m.devices, deviceId: m.deviceId, level: m.level ? { peakDb: m.level.peakDb, magDb: m.level.magDb } : null, measuring: m.measuring, suggestedGainDb: m.suggestedGainDb, scene: NAMES.sendScene }
+  }
+
+  /**
+   * Mac: deja los dos OBS listos en un clic. La PC de juego sólo captura y envía (juego, audio y micro);
+   * la Mac recibe, monta las escenas y codifica la emisión a Kick. Cada paso se intenta aunque falle
+   * otro, y se devuelve una lista con lo que quedó hecho y lo que falta.
+   */
+  async setupAll(o: { micPreset: MicPreset; quality: 'alta' | 'media' | 'baja' }): Promise<SetupStep[]> {
+    const steps: SetupStep[] = []
+    const step = async (title: string, fn: () => Promise<string | void>): Promise<void> => {
+      try {
+        const detail = await fn()
+        steps.push({ title, ok: true, detail: detail ?? '' })
+      } catch (e) {
+        steps.push({ title, ok: false, detail: toAppError(e).message })
+      }
+    }
+    if (!this.obs.connected) throw new AppError('OBS_NOT_RUNNING')
+    const paired = this.settings.get().role === 'broadcast' && !!this.settings.get().pairedPeer
+    await step('PC de juego: capturar y enviar juego y audio', async () => {
+      if (!paired) throw new AppError('PEER_NOT_PAIRED')
+      await this.connectLink()
+      return `Por ${this.settings.get().transport === 'ndi' ? 'NDI' : 'SRT'}. La PC de juego no codifica la emisión: sólo envía.`
+    })
+    await step('Escenas Iniciando, Ya volvemos y Fin', async () => {
+      const r = await this.hub.createTemplates()
+      return r.created.length ? `Creadas: ${r.created.length}.` : 'Ya existían.'
+    })
+    await step('Micrófono en la PC de juego', async () => {
+      if (!paired || this.settings.get().micSource !== 'game') {
+        await this.hub.applyMic(o.micPreset, 0)
+        return 'En esta Mac.'
+      }
+      await this.remoteMicInfo()
+      const missing = await this.peerClient().micApply(o.micPreset, 0)
+      return missing.length ? `Faltan filtros en su OBS: ${missing.join(', ')}.` : 'Filtros aplicados. Usa "Medir mi voz" para la ganancia.'
+    })
+    await step('Emisión a Kick desde esta Mac', async () => {
+      if (!this.hub.getState().streamKeys.kick) throw new AppError('STREAM_KEY_MISSING', 'sin clave', 'Falta tu URL y clave de Kick: guárdalas en el Asistente (Transmitir → Kick).')
+      const sum = await this.hub.applyPreset('stream', o.quality, 'kick')
+      return `${sum.width}×${sum.height} a ${sum.fps} fps, ${sum.videoKbps} kbps, ${sum.encoderLabel}.`
+    })
+    await step('Transición suave', async () => {
+      await this.hub.setTransition('fade', 300, null)
+      return 'Fundido de 300 ms.'
+    })
+    return steps
   }
 
   /** Mac: micro de la PC de juego (por la conexión emparejada). */

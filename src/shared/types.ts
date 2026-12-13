@@ -166,3 +166,10 @@ export interface RemoteMicInfo {
   /** Escena de la PC de juego donde está el micro (la que se envía). */
   scene: string
 }
+
+/** Resultado de un paso de "Configurar todo". */
+export interface SetupStep {
+  title: string
+  ok: boolean
+  detail: string
+}

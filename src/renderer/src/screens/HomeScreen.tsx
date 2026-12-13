@@ -1,4 +1,7 @@
+import { useState } from 'react'
+import type { MicPreset } from '@shared/features'
 import type { AppState } from '@shared/state'
+import { Segmented } from '../components/ui'
 import { Button, Card, Empty, ErrorNote, Pill, Stat } from '../components/ui'
 import { fmtBytes, fmtDate, fmtDuration, fmtHotkey, fmtPct, skipTone } from '../format'
 import { useAction } from '../store'
@@ -39,6 +42,7 @@ export function HomeScreen({ state, go }: { state: AppState; go: (v: View) => vo
 
   return (
     <div className="grid">
+      {!live && <SetupAllCard state={state} go={go} />}
       <Card
         title={o.streaming ? 'En directo' : o.recording ? 'Grabando' : 'Listo para empezar'}
         icon={o.streaming ? 'broadcast' : o.recording ? 'record' : 'play'}
@@ -128,5 +132,63 @@ export function HomeScreen({ state, go }: { state: AppState; go: (v: View) => vo
         </Button>
       </Card>
     </div>
+  )
+}
+
+/** Un clic para dejar los dos OBS listos: la PC de juego envía, la Mac monta y emite a Kick. */
+function SetupAllCard({ state, go }: { state: AppState; go: (v: View) => void }) {
+  const run = useAction(window.companion.setupAll)
+  const [quality, setQuality] = useState<'alta' | 'media' | 'baja'>('alta')
+  const [mic, setMic] = useState<MicPreset>('asmr')
+  const peer = state.settings.pairedPeer?.name
+  return (
+    <Card title="Configurar mis dos OBS" icon="wand" wide>
+      <p className="muted">
+        {peer ? `${peer} sólo captura el juego, el audio y tu micro, y los envía.` : 'La PC de juego sólo captura y envía (empareja primero en Conexión).'} Esta Mac hace el trabajo pesado: recibe, monta
+        las escenas (Iniciando, Juego, Ya volvemos, Fin) y codifica la emisión a Kick. No toca tus escenas ni perfiles propios y guarda antes una copia de seguridad.
+      </p>
+      <div className="row">
+        <Segmented<'alta' | 'media' | 'baja'>
+          label="Calidad en Kick"
+          value={quality}
+          options={[
+            { value: 'alta', label: '1080p60 · 8000 kbps' },
+            { value: 'media', label: '720p60 · 6000' },
+            { value: 'baja', label: '720p30 · 3500' }
+          ]}
+          onChange={setQuality}
+        />
+        <label className="field">
+          <span>Voz</span>
+          <select className="input" value={mic} onChange={(e) => setMic(e.target.value as MicPreset)}>
+            <option value="asmr">Voz suave (ASMR)</option>
+            <option value="suave">Habitación tranquila</option>
+            <option value="normal">Normal</option>
+            <option value="fuerte">Mucho ruido</option>
+          </select>
+        </label>
+      </div>
+      <div className="row">
+        <Button icon="wand" pending={run.pending} onClick={() => void run.run({ micPreset: mic, quality })}>
+          Configurar todo
+        </Button>
+        {!peer && (
+          <Button variant="ghost" icon="link" onClick={() => go('link')}>
+            Emparejar la PC de juego
+          </Button>
+        )}
+      </div>
+      {run.data && (
+        <ul className="recs">
+          {run.data.map((st) => (
+            <li key={st.title}>
+              <b>{st.ok ? 'Listo' : 'Pendiente'}:</b> {st.title}. {st.detail}
+            </li>
+          ))}
+        </ul>
+      )}
+      {run.data?.some((st) => st.ok) && <p className="muted small">Ahora pon tus imágenes en Escenas y audio → Imágenes de las escenas, y mide tu voz en Micrófono guiado.</p>}
+      <ErrorNote error={run.error} onClose={run.clearError} />
+    </Card>
   )
 }

@@ -1,5 +1,5 @@
 import type { SourceOverview } from './editor/overview'
-import type { RemoteMicInfo } from './types'
+import type { RemoteMicInfo, SetupStep } from './types'
 import type { SerializedError } from './errors'
 import type { FeaturesState } from '../main/hub'
 import type { EditorState, TranscribeOptions } from '../main/editor/service'
@@ -99,6 +99,7 @@ export interface CompanionApi {
   measureMic(): Promise<IpcRes<number | null>>
   applyMic(preset: MicPreset, gainDb: number): Promise<IpcRes<string[]>>
   remoteMicInfo(): Promise<IpcRes<RemoteMicInfo>>
+  setupAll(o: { micPreset: MicPreset; quality: 'alta' | 'media' | 'baja' }): Promise<IpcRes<SetupStep[]>>
   remoteMicDevice(id: string): Promise<IpcRes<null>>
   remoteMicApply(preset: MicPreset, gainDb: number): Promise<IpcRes<string[]>>
   remoteMicMeasure(): Promise<IpcRes<number | null>>

@@ -49,6 +49,7 @@ const api: CompanionApi = {
   measureMic: () => call('measureMic'),
   applyMic: (p, g) => call('applyMic', p, g),
   remoteMicInfo: () => call('remoteMicInfo'),
+  setupAll: (o) => call('setupAll', o),
   remoteMicDevice: (id) => call('remoteMicDevice', id),
   remoteMicApply: (p, g) => call('remoteMicApply', p, g),
   remoteMicMeasure: () => call('remoteMicMeasure'),
