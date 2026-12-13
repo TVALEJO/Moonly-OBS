@@ -14,6 +14,7 @@ import { MomentsCard } from './MomentsCard'
 import { EffectsPanel } from './EffectsPanel'
 import { BatchCard } from './BatchCard'
 import { AutoEditBar } from './AutoEditBar'
+import { useRightsCheck } from './RightsDialog'
 import { ASSET_DND, LibraryPanel, useLibraryInsert } from './LibraryPanel'
 import { ANIM_LABELS, STICKER_ANIMS, type StickerAnim, type StickerItem } from '@shared/editor/stickers'
 import { fmtTime, Timeline, type TimelineSel } from './Timeline'
@@ -353,6 +354,15 @@ function Workspace({ state, initial, onClose }: { state: AppState; initial: Edit
   const proxy = state.editor.proxies[p.id]
   const job = state.editor.jobs[p.id]
   const render = useAction(window.companion.editorRender)
+  const renderWithout = useAction(window.companion.editorRenderWithout)
+  const rights = useRightsCheck(state.editor.library.settings.warnMode)
+  const exportNow = async () => {
+    const r = await window.companion.editorSave(projRef.current)
+    if (r.ok) savedRef.current = projRef.current
+    const choice = await rights.check(p.id)
+    if (choice === 'all') await render.run(p.id)
+    else if (choice === 'without') await renderWithout.run(p.id)
+  }
   const selText = tlSel?.track === 'elements' ? p.tracks.elements.find((t) => t.id === tlSel.id) : undefined
   const selAudio = tlSel && (tlSel.track === 'sfx' || tlSel.track === 'music') ? p.tracks[tlSel.track].find((a) => a.id === tlSel.id) : undefined
   const selSticker = tlSel?.track === 'stickers' ? p.tracks.stickers.find((x) => x.id === tlSel.id) : undefined
@@ -390,7 +400,7 @@ function Workspace({ state, initial, onClose }: { state: AppState; initial: Edit
         <button className="icon-btn" title="Rehacer (Mayús+Cmd/Ctrl+Z)" aria-label="Rehacer" disabled={!hist.future.length} onClick={doRedo}>
           <Glyph name="redo" size={16} />
         </button>
-        <Button variant="primary" size="sm" icon="download" disabled={!state.editor.ffmpeg.ok || job?.status === 'running'} onClick={() => void render.run(p.id)}>
+        <Button variant="primary" size="sm" icon="download" disabled={!state.editor.ffmpeg.ok || job?.status === 'running'} onClick={() => void exportNow()}>
           Exportar MP4
         </Button>
       </div>
@@ -728,6 +738,8 @@ function Workspace({ state, initial, onClose }: { state: AppState; initial: Edit
             <p className="muted small">MP4 1080×1920 en "Clips OBS/Editados", válido para TikTok, Shorts y Reels. Se usa el vídeo original, no la vista previa. Para exportar varios a la vez, usa "Exportar varios" en la lista de proyectos.</p>
           )}
           <ErrorNote error={render.error} onClose={render.clearError} />
+          <ErrorNote error={renderWithout.error} onClose={renderWithout.clearError} />
+          {rights.dialog}
         </div>
       </div>
 

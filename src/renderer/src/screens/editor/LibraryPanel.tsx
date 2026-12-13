@@ -8,7 +8,7 @@ import type { SerializedError } from '@shared/errors'
 import { EFFECT_KINDS, EFFECT_LABELS } from '@shared/editor/effects'
 import type { EditorProject } from '@shared/editor/model'
 import { addEffect, addLibraryItem, applyCombo, COMBO_LABELS, freezeFrame, RAMP_PARTS, SLOWMO_PARTS, speedSections, type ComboId, type LibraryInsert } from '@shared/editor/templates'
-import type { Asset } from '@shared/library'
+import { withConsent, type Asset } from '@shared/library'
 import type { AppState } from '@shared/state'
 import { useConsent } from '../../components/ConsentDialog'
 import { Button, ErrorNote } from '../../components/ui'
@@ -27,8 +27,8 @@ export function useLibraryInsert(props: { state: AppState; latest: () => EditorP
 
   /** Copia el recurso al proyecto (pidiendo el aviso de riesgo si es "desconocida") y devuelve su ficha. */
   const fetchInsert = async (a: Pick<Asset, 'id' | 'licenseStatus'>): Promise<LibraryInsert | null> => {
-    if (a.licenseStatus === 'desconocida' && !(await consent.ask())) return null
-    const r = await window.companion.editorAddLibraryAsset(latestProps.current.latest().id, a.id)
+    const r = await withConsent(a.licenseStatus, consent.ask, () => window.companion.editorAddLibraryAsset(latestProps.current.latest().id, a.id))
+    if (!r) return null
     if (!r.ok) {
       setError(r.error)
       return null

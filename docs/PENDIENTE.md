@@ -15,6 +15,7 @@
 - [x] **Mejora 2, Fase 5:** biblioteca unificada de memes y sonidos (SQLite, importación con validación, loudnorm, WebM con alfa, packs, enlace con anti-SSRF, Freesound/GIPHY opcionales).
 - [x] **Mejora 2, Fase 6:** memes y sonidos en el editor (panel, teclas 1–9, stickers animados, fundidos, velocidad, congelar, cámara lenta, speed ramp, glitch/viñeta/desenfoque, combos Fail/Épico, limitador y ducking por efectos).
 - [x] **Mejora 2, Fase 7:** Auto-editar (plantilla + subtítulos con palabra activa + efectos/sonidos en momentos clave), intensidad Poco/Normal/Mucho, reglas en `autoedit-rules.json`.
+- [x] **Derechos de autor:** aviso al importar/insertar, resumen al exportar con "Exportar sin esos elementos", ajuste Avisar siempre / una vez / No avisar.
 
 ## Verificado en este entorno
 
@@ -136,3 +137,7 @@
 **Nota:** el texto de la especificación de esta fase llegó cortado tras "Reglas locales, sin IA externa, y editables en un JSON"; el resto se ha decidido aquí (ver DECISIONES #61).
 
 **Sin verificar:** con voz real y faster-whisper dentro de la app (la transcripción en sí ya se probó en la fase 2 del editor).
+
+## Derechos de autor (avisos)
+
+**Verificado:** el aviso se muestra y se recuerda (y vuelve si cambia la versión del texto); cancelar no inserta; el resumen lista justo los elementos sin verificar y sigue el estado actual de la biblioteca; con ffmpeg real, "sin esos elementos" sale sin el sticker (píxel medido) y el proyecto guardado no cambia; anti-SSRF. En la app (CDP): el diálogo al exportar, cancelar no lanza la exportación y el ajuste aparece en Ajustes.

@@ -23,6 +23,7 @@ import { addKeywordScores, DEFAULT_KEYWORDS, DEFAULT_MOMENT_OPTIONS, findMoments
 import { constants as osConstants, setPriority } from 'node:os'
 import { CAPTION_FONTS, CAPTION_FONT_IDS, type CaptionFontId } from '../../shared/editor/captions'
 import { timelineDuration } from '../../shared/editor/model'
+import { unverifiedItems, withoutItems, type RightsItem } from '../../shared/editor/rights'
 import { DEFAULT_AUTOEDIT_RULES, RulesError, validateAutoEditRules, type AutoEditRules, type Loudness } from '../../shared/editor/autoedit'
 import { WHISPER_MODELS, WhisperManager, type TranscribeResult, type WhisperModel, type WhisperState } from './whisper'
 
@@ -785,13 +786,24 @@ export class EditorService extends EventEmitter {
    * Exporta el proyecto. `dests`: carpetas de destino (por defecto "Clips OBS/Editados"); con varias,
    * la primera recibe el archivo y el resto una copia. Todas deben estar dentro de exportDir.
    */
-  async render(id: string, dests?: string[]): Promise<RenderJob> {
+  /** Capas de la biblioteca con derechos sin verificar (según el estado actual en la biblioteca). */
+  rightsSummary(id: string): RightsItem[] {
+    return unverifiedItems(this.readProject(id), (lid) => this.library.get(lid)?.licenseStatus)
+  }
+
+  /** Exporta una versión sin las capas con derechos sin verificar. El proyecto no cambia. */
+  renderWithoutUnverified(id: string): Promise<RenderJob> {
+    return this.render(id, undefined, { withoutUnverified: true })
+  }
+
+  async render(id: string, dests?: string[], o: { withoutUnverified?: boolean } = {}): Promise<RenderJob> {
     const targets = dests?.length ? dests : [this.exportDir]
     if (!targets.every((d) => d === this.exportDir || isInside(this.exportDir, d))) throw new AppError('INVALID_INPUT', 'destino fuera de Editados')
     if (this.jobs[id]?.status === 'running') throw new AppError('EDITOR_BUSY')
     await this.ensureLocated()
     const tools = this.requireFfmpeg()
-    const p = this.readProject(id)
+    const saved = this.readProject(id)
+    const p = o.withoutUnverified ? withoutItems(saved, this.rightsSummary(id)) : saved
     const source = this.checkClip(p.source.clip)
     const work = join(this.d.rootDir, 'jobs', `${id}-${Date.now()}`)
     mkdirSync(work, { recursive: true })
@@ -807,7 +819,7 @@ export class EditorService extends EventEmitter {
     })
       .then(() => {
         const safe = p.name.replace(/[^A-Za-z0-9 _().-]+/g, '_').slice(0, 80) || 'Clip'
-        const named = join(work, `${safe} (vertical).mp4`)
+        const named = join(work, `${safe} (vertical${o.withoutUnverified ? ', sin elementos sin verificar' : ''}).mp4`)
         renameSync(join(work, 'out.mp4'), named)
         // Copias primero (mientras el archivo sigue en la carpeta de trabajo), luego se mueve el original.
         const copies = targets.slice(1).map((d, k) => {

@@ -202,3 +202,12 @@ export function validateAssetPatch(v: unknown): AssetPatch {
   if (o.notes !== undefined) out.notes = str(o.notes, 1000) ?? ''
   return out
 }
+
+/**
+ * Inserta (o importa) pidiendo antes el aviso si el material tiene derechos sin verificar.
+ * Si la persona cancela, no se hace nada y devuelve null.
+ */
+export async function withConsent<T>(status: LicenseStatus, ask: () => Promise<boolean>, run: () => Promise<T>): Promise<T | null> {
+  if (status === 'desconocida' && !(await ask())) return null
+  return run()
+}

@@ -141,6 +141,14 @@ Botón **Auto-editar** encima del editor, con intensidad *Poco*, *Normal* o *Muc
 
 Todo queda como capas normales y se deshace con un solo Cmd/Ctrl+Z. Las reglas son locales, sin IA externa, y están en `autoedit-rules.json` (botón *Reglas (JSON)*; carpeta de datos de la app → `editor`). Si el JSON tiene un error, la app lo explica y usa las reglas de serie. Campos: `plantilla` (`auto`, id/nombre de plantilla o `ninguna`), `subtitulos` (`activar`, `estilo`, `modelo`, `idioma`), `soloLibres`, `volumenSonidos`, `intensidades.{poco,normal,mucho}` (`momentosPorMinuto`, `separacionMinMs`, `umbralDb`, `fuerza`), `picos[]` (`minDb`, `efectos[]` con `tipo` e `intensidad`, `sonido` = categoría) y `palabras[]` (`palabras`, `efectos`, `sonido`).
 
+#### Derechos de autor: avisos, no bloqueos
+
+- Cada recurso lleva su estado: verde *Libre*, amarillo *Atribución*, naranja *Derechos sin verificar*. Filtro *Solo libres* en la biblioteca y en el panel del editor.
+- La primera vez que importas o insertas material *sin verificar* aparece un aviso de riesgo; si cancelas, no se importa ni se inserta nada. Se guarda la fecha y la versión del texto.
+- Al exportar, si el vídeo usa material sin verificar: "Este video usa N elementos con derechos no verificados", con la lista y tres opciones: *Exportar de todos modos*, *Exportar sin esos elementos* (un MP4 aparte, "… sin elementos sin verificar"; el proyecto no cambia) y *Cancelar*. Se mira el estado actual en la biblioteca, así que si marcas un recurso como *Libre* deja de avisar.
+- En *Ajustes → Derechos de autor*: *Avisar siempre*, *Avisar una vez* (la primera exportación de cada proyecto en la sesión) o *No avisar*.
+- Los archivos propios añadidos con *Efecto de sonido* / *Música* (fuera de la biblioteca) no entran en el aviso.
+
 ### Plugins
 
 El catálogo (`resources/plugins-catalog.json`) se genera con `node scripts/update-catalog.mjs`, que consulta las releases de GitHub y guarda versión, URL y sha256. Solo se descargan archivos de GitHub y se comprueba el sha256 antes de instalar. En Mac se quita la cuarentena de Gatekeeper al plugin instalado. Antes de instalar o actualizar se guarda la versión anterior para poder deshacer. **Cierra OBS** antes de instalar plugins.

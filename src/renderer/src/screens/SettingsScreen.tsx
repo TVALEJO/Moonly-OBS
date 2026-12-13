@@ -3,6 +3,8 @@ import type { Theme } from '@shared/types'
 import { Button, Card, Empty, ErrorNote, Segmented } from '../components/ui'
 import { fmtBytes, fmtDate } from '../format'
 import { useAction } from '../store'
+import { WARN_MODE_LABELS } from '@shared/editor/rights'
+import type { WarnMode } from '@shared/library'
 
 export function SettingsScreen({ state }: { state: AppState }) {
   const update = useAction(window.companion.updateSettings)
@@ -43,6 +45,24 @@ export function SettingsScreen({ state }: { state: AppState }) {
       </Card>
 
       {s.role === 'broadcast' && <BackupsCard state={state} />}
+
+      <Card title="Derechos de autor" icon="shield">
+        <div className="setting-row">
+          <div>
+            <div className="setting-name">Aviso de material sin licencia verificada</div>
+            <p className="muted small">
+              Al importar o insertar material con derechos sin verificar y al exportar un vídeo que lo usa.{' '}
+              {state.editor.library.settings.consent ? `Aceptado el ${fmtDate(state.editor.library.settings.consent.acceptedAt)}.` : 'Todavía no aceptado.'}
+            </p>
+          </div>
+          <Segmented<WarnMode>
+            label="Aviso de derechos"
+            value={state.editor.library.settings.warnMode}
+            onChange={(v) => void window.companion.librarySetWarnMode(v)}
+            options={(Object.keys(WARN_MODE_LABELS) as WarnMode[]).map((v) => ({ value: v, label: WARN_MODE_LABELS[v] }))}
+          />
+        </div>
+      </Card>
 
       <Card title="Registros" icon="logs">
         <div className="setting-row">

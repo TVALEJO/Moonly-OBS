@@ -3,6 +3,7 @@ import type { FeaturesState } from '../main/hub'
 import type { EditorState, TranscribeOptions } from '../main/editor/service'
 import type { TranscribeResult } from '../main/editor/whisper'
 import type { AutoEditRules, Loudness } from './editor/autoedit'
+import type { RightsItem } from './editor/rights'
 import type { EditorProject } from './editor/model'
 import type { ExportPresetId } from './editor/presets'
 import type { FaceSuggestion } from './editor/reframe'
@@ -124,6 +125,8 @@ export interface CompanionApi {
   editorWhisperDetect(): Promise<IpcRes<null>>
   /** Busca caras con OpenCV en el clip original y propone cámara o reencuadre. */
   editorDetectCamera(id: string): Promise<IpcRes<FaceSuggestion>>
+  editorRightsSummary(id: string): Promise<IpcRes<RightsItem[]>>
+  editorRenderWithout(id: string): Promise<IpcRes<null>>
   editorAutoEditRules(): Promise<IpcRes<{ rules: AutoEditRules; warning: string | null }>>
   editorAutoEditLoudness(id: string): Promise<IpcRes<Loudness>>
   editorOpenAutoEditRules(): Promise<IpcRes<void>>

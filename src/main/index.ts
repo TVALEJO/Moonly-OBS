@@ -225,6 +225,8 @@ function registerIpc(c: CompanionCore): void {
     editorWhisperInstall: () => c.editor.whisper.install().then(() => null),
     editorWhisperDetect: () => c.editor.whisper.detect().then(() => null),
     editorDetectCamera: (id: unknown) => c.editor.detectCamera(str(id, 'proyecto', 16)),
+    editorRightsSummary: async (id: unknown) => c.editor.rightsSummary(str(id, 'proyecto', 16)),
+    editorRenderWithout: (id: unknown) => c.editor.renderWithoutUnverified(str(id, 'proyecto', 16)).then(() => null),
     editorAutoEditRules: async () => c.editor.autoEditRules(),
     editorAutoEditLoudness: (id: unknown) => c.editor.timelineLoudness(str(id, 'proyecto', 16)),
     editorOpenAutoEditRules: async () => {

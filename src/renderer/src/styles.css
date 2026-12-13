@@ -1908,3 +1908,8 @@ code {
 .ed-auto p {
   margin: 0;
 }
+
+.rights-list {
+  max-height: 260px;
+  overflow-y: auto;
+}
