@@ -1,9 +1,11 @@
 {
   "name": "obs-companion",
   "productName": "OBS Companion",
-  "version": "0.1.0",
+  "version": "0.9.0",
   "private": true,
   "description": "App privada para simplificar y potenciar OBS Studio (control vía obs-websocket).",
+  "author": "TVALEJO",
+  "homepage": "https://github.com/TVALEJO/obs-companion",
   "main": "out/main/index.js",
   "type": "module",
   "scripts": {

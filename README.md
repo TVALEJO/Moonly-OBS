@@ -4,7 +4,48 @@ App privada (uso personal) que simplifica y potencia **OBS Studio** sin modifica
 
 Caso de uso principal: una **PC de juego (Windows)** juega y envía imagen y audio por la red a una **PC de emisión (Mac)**, que mezcla, codifica y transmite o graba.
 
-> Estado: **Fase 1 (streaming PC a PC) lista.** Las fases 2–6 están en desarrollo (ver [docs/PENDIENTE.md](docs/PENDIENTE.md)).
+> Estado: **versión 0.9.0, fases 1–6 completas.** Probado con tests automáticos; falta probarlo en las dos PCs reales (ver [docs/PENDIENTE.md](docs/PENDIENTE.md)).
+
+## Instalar (ejecutables sin firma de pago)
+
+Descarga desde la *Release* del repositorio:
+
+- **Mac (Intel y Apple Silicon):** `OBS-Companion-0.9.0-mac-universal.dmg`
+- **Windows 10/11 (64 bits):** `OBS-Companion-0.9.0-windows-x64-setup.exe`
+
+Como no hay certificado de pago, el sistema avisa la primera vez. Es normal:
+
+- **macOS (Gatekeeper):** abre el .dmg y arrastra *OBS Companion* a *Aplicaciones*. La primera vez, en *Aplicaciones*, haz **clic derecho → Abrir → Abrir**. En macOS 15 o posterior, si no aparece el botón, ve a *Ajustes del Sistema → Privacidad y seguridad* y pulsa **Abrir igualmente**. Alternativa en Terminal: `xattr -dr com.apple.quarantine "/Applications/OBS Companion.app"`. La app va firmada *ad hoc* (sin identidad de desarrollador), que es lo mínimo que exige Apple Silicon.
+- **Windows (SmartScreen):** al abrir el instalador sale *“Windows protegió su PC”*. Pulsa **Más información → Ejecutar de todas formas**. El instalador deja elegir carpeta y crea acceso directo en el escritorio.
+
+## Qué hace
+
+| Fase | Pantalla | Qué hace |
+| --- | --- | --- |
+| 1 | *Conectar PCs* y *Test de red* | Señal del juego por NDI o SRT, emparejamiento con código y test de red con consejos. |
+| 2 | *Asistente* | Transmitir o Grabar, calidad Alta/Media/Baja, encoder por hardware y plataforma (Twitch, YouTube o servidor propio). La stream key se pide en una ventana aparte y se guarda cifrada. |
+| 3 | *Clips* | Atajo de clip (por defecto `Cmd/Ctrl+Alt+C`, también desde la PC de juego) que guarda el replay buffer en `Escritorio/Clips OBS`, y cola de subida a Google Drive, YouTube (siempre como privado) o cualquier nube vía rclone. |
+| 4 | *Escenas* | Plantillas de escenas (Juego, Empezamos, Vuelvo enseguida, Final; atajos `Cmd/Ctrl+Alt+1..4`), micrófono guiado con filtros y ganancia sugerida, transiciones (corte, fundido, stinger) y copias de seguridad de la configuración de OBS. |
+| 5 | *Plugins* | Catálogo versionado y verificado (sha256) de plugins populares: instala, actualiza, deshace y desinstala, comprobando compatibilidad con tu OBS. |
+| 6 | *Inicio* | Panel principal con estado de OBS, directo/grabación, bitrate y accesos rápidos; ejecutables para Mac y Windows. |
+
+### Subida a la nube (opcional)
+
+Google exige que cada usuario use **su propio ID de cliente OAuth** (no se incluye ninguno en la app):
+
+1. En [Google Cloud Console](https://console.cloud.google.com/) crea un proyecto y activa **Google Drive API** y/o **YouTube Data API v3**.
+2. En *Pantalla de consentimiento OAuth* elige *Externo*, añade tu correo como **usuario de prueba**.
+3. En *Credenciales → Crear credenciales → ID de cliente de OAuth* elige **App de escritorio**.
+4. Copia el *ID de cliente* en *Clips → Nube*. Si Google te dio también un *secreto de cliente*, pégalo allí: se guarda cifrado.
+5. Pulsa *Conectar*. Se abre el navegador, autorizas y vuelves a la app (PKCE + `http://127.0.0.1:puerto`).
+
+Para Drive se usa el permiso mínimo `drive.file` (solo ve los archivos que sube la app). **Cuota de YouTube:** por defecto la API permite unas 100 subidas al día por proyecto; si Google rechaza una subida por cuota, la app lo avisa y la reintenta más tarde (cada 6 h).
+
+**Otras nubes (OneDrive, Dropbox, S3…):** instala [rclone](https://rclone.org/downloads/), configura un remoto con `rclone config` y escribe en la app `remoto:carpeta` (por ejemplo `onedrive:Clips`).
+
+### Plugins
+
+El catálogo (`resources/plugins-catalog.json`) se genera con `node scripts/update-catalog.mjs`, que consulta las releases de GitHub y guarda versión, URL y sha256. Solo se descargan archivos de GitHub y se comprueba el sha256 antes de instalar. En Mac se quita la cuarentena de Gatekeeper al plugin instalado. Antes de instalar o actualizar se guarda la versión anterior para poder deshacer. **Cierra OBS** antes de instalar plugins.
 
 ## Requisitos
 
@@ -30,7 +71,11 @@ npm install
 npm run dev        # abre la app con recarga en caliente
 npm test           # tests (Vitest)
 npm run typecheck
+npm run dist:mac   # .dmg universal en release/
+npm run dist:win   # instalador .exe x64 en release/ (también se puede generar desde Mac)
 ```
+
+El workflow `.github/workflows/build.yml` genera los dos ejecutables en GitHub Actions al publicar una etiqueta `v*` (o a mano con *Run workflow*) y los adjunta a la Release.
 
 ## Puesta en marcha de las dos PCs (Fase 1)
 
@@ -68,6 +113,9 @@ Windows y macOS preguntarán si permites conexiones entrantes. Acepta para **red
 | La Mac no ve la PC de juego | Misma red/subred. Permite la app en el firewall o escribe la IP a mano. |
 | “No veo la señal NDI” | El firewall de Windows debe permitir OBS. Comprueba que OBS esté abierto en la PC de juego. |
 | Imagen entrecortada | Ejecuta el test de red: con Wi-Fi usa SRT o baja a 720p60. |
+| El atajo de clip no hace nada | Si el replay buffer estaba apagado, el primer atajo lo enciende (ese clip puede salir corto o vacío); el asistente lo deja encendido. Si otro programa usa el atajo, elige otro en *Clips*. |
+| “Límite de cuota” de Google | La subida se reintenta sola más tarde; si tienes prisa, sube a Drive. |
+| Un plugin no carga | En *Plugins*, pulsa *Deshacer*. Si OBS no arranca, restaura una copia en *Ajustes → Copias de seguridad*. |
 
 Los registros (logs rotados, sin secretos) están en *Registros* (arriba a la derecha):
 

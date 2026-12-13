@@ -1,0 +1,40 @@
+appId: com.obscompanion.app
+productName: OBS Companion
+copyright: Uso personal
+directories:
+  output: release
+  buildResources: build
+files:
+  - out/**
+  - package.json
+npmRebuild: false
+asar: true
+mac:
+  target:
+    - target: dmg
+      arch: universal
+  category: public.app-category.video
+  icon: build/icon.png
+  identity: "-"
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  extendInfo:
+    NSLocalNetworkUsageDescription: "OBS Companion usa la red local para encontrar y conectar con tu otro PC (emparejamiento, NDI/SRT y test de red)."
+  artifactName: OBS-Companion-${version}-mac-universal.${ext}
+dmg:
+  title: OBS Companion ${version}
+win:
+  target:
+    - target: nsis
+      arch: x64
+  icon: build/icon.png
+  artifactName: OBS-Companion-${version}-windows-x64-setup.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: OBS Companion
+  artifactName: OBS-Companion-${version}-windows-x64-setup.${ext}
+publish: null

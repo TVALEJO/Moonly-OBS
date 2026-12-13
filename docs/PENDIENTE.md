@@ -3,11 +3,28 @@
 ## Fases
 
 - [x] **Fase 1:** streaming PC a PC (NDI/SRT, descubrimiento, emparejamiento, test de red).
-- [ ] **Fase 2:** asistente Transmitir/Grabar + presets de calidad + plataforma/stream key.
-- [ ] **Fase 3:** clips (replay buffer, carpeta “Clips OBS”) + subida a Google Drive/YouTube.
-- [ ] **Fase 4:** plantillas de escenas, micrófono guiado, transiciones, backups.
-- [ ] **Fase 5:** gestor de plugins con catálogo verificado.
-- [ ] **Fase 6:** pantalla principal final, empaquetado .dmg universal y .exe, CI.
+- [x] **Fase 2:** asistente Transmitir/Grabar + presets de calidad + plataforma/stream key.
+- [x] **Fase 3:** clips (replay buffer, carpeta “Clips OBS”) + subida a Google Drive/YouTube.
+- [x] **Fase 4:** plantillas de escenas, micrófono guiado, transiciones, backups.
+- [x] **Fase 5:** gestor de plugins con catálogo verificado.
+- [x] **Fase 6:** pantalla principal final, empaquetado .dmg universal y .exe, CI.
+
+## Verificado en este entorno
+
+- 96 tests automáticos (Vitest): protocolo obs-websocket contra un servidor falso, emparejamiento, presets, cola de subida con reintentos, OAuth PKCE y subida reanudable contra servidores falsos, catálogo e instalador de plugins (en Mac con un `.pkg` real hecho con `pkgbuild`), E2E del hub y que ninguna clave quede en claro en disco.
+- `tsc` sin errores, `electron-vite build` correcto.
+- `.dmg` universal (x86_64 + arm64) firmado *ad hoc* (`codesign --verify --deep --strict` OK) y arrancado en Mac. El `.exe` se genera desde Mac con NSIS pero **no se ha ejecutado en Windows**.
+
+## Fases 2–6: sin verificar en hardware real
+
+- Nada se ha probado con OBS real en las dos PCs; las peticiones websocket se basan en la documentación y el código fuente de OBS 33.0.3.
+- Que recargar el perfil (cambiar a otro y volver) aplique el encoder nuevo en todas las versiones de OBS ≥ 31.
+- Subidas reales a Google Drive y YouTube (probadas solo contra un servidor falso que imita la API documentada).
+- **YouTube y proyectos sin verificar:** se suele decir que los vídeos subidos por proyectos de API no auditados quedan bloqueados como privados. **No lo encontré en la documentación vigente**, así que la app no lo afirma; de todos modos siempre sube como *privado*.
+- Plugins: el mínimo de OBS solo es oficial en DistroAV; en el resto es una **estimación** (se marca en la UI). Los formatos de `.zip` de Windows (estructura nueva `ProgramData` y antigua `bin/64bit`) no se han comprobado contra descargas reales de cada plugin.
+- El **NDI Runtime** se instala aparte (licencia propia); la app no puede instalarlo.
+- Las transiciones *stinger* no se pueden crear por websocket: la app configura la existente o explica cómo crearla.
+- Firma: sin certificados de pago (ver README para abrir los ejecutables). Sin actualizaciones automáticas.
 
 ## Fase 1: verificado y no verificado
 
