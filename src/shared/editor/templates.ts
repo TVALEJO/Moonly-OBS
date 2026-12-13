@@ -1,5 +1,7 @@
 /** Plantillas de composición 9:16 y operaciones puras de edición. */
 import type { CaptionItem } from './captions'
+import { EFFECT_DEFAULT_MS, type EffectItem, type EffectKind } from './effects'
+import { verticalRegion, type FaceSuggestion } from './reframe'
 import {
   CANVAS,
   clamp,
@@ -192,4 +194,30 @@ export function addAudio(p: EditorProject, kind: 'sfx' | 'music', asset: string,
 
 export function updateItem<K extends TrackKind>(p: EditorProject, kind: K, itemId: string, patch: Partial<EditorProject['tracks'][K][number]>): EditorProject {
   return mapTrack(p, kind, (items) => items.map((i) => (i.id === itemId ? { ...i, ...patch } : i)))
+}
+
+/** Añade un efecto en `atMs` con su duración por defecto (se recorta al final del vídeo). */
+export function addEffect(p: EditorProject, kind: EffectKind, atMs: number, intensity = 0.6): { project: EditorProject; id: string } {
+  const id = newId('f')
+  const startMs = Math.max(0, Math.min(atMs, timelineDuration(p) - MIN_ITEM_MS))
+  const item: EffectItem = { id, startMs, durationMs: EFFECT_DEFAULT_MS[kind], kind, intensity }
+  return { project: clampToTimeline({ ...p, tracks: { ...p.tracks, effects: [...p.tracks.effects, item] } }), id }
+}
+
+/**
+ * Aplica lo que propone la detección de caras:
+ *  - webcam superpuesta: fija la zona de cámara y, si la plantilla actual no la usa, pone "Cámara circular";
+ *  - cámara a pantalla completa: la zona de juego pasa a ser un recorte 9:16 centrado en la cara (reencuadre).
+ */
+export function applyFaceSuggestion(p: EditorProject, s: FaceSuggestion): EditorProject {
+  if (s.kind === 'overlay' && s.camera) {
+    const withCam = { ...p, regions: { ...p.regions, camera: { ...s.camera } } }
+    if (p.layers.some((l) => l.source === 'camera')) return withCam
+    return applyTemplate(withCam, builtInTemplates(withCam).find((t) => t.id === 'circle-cam')!)
+  }
+  if (s.kind === 'fullcam' && s.focus) {
+    const next = { ...p, regions: { gameplay: verticalRegion(s.focus.x, p.source.width, p.source.height), camera: null } }
+    return applyTemplate(next, builtInTemplates(next).find((t) => t.id === 'blur')!)
+  }
+  return p
 }

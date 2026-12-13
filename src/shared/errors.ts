@@ -49,6 +49,10 @@ export type ErrorCode =
   | 'WHISPER_NOT_READY'
   | 'WHISPER_FAILED'
   | 'WHISPER_CANCELED'
+  | 'VISION_INSTALL_FAILED'
+  | 'VISION_NOT_READY'
+  | 'VISION_FAILED'
+  | 'EDITOR_TOO_LONG'
   | 'UNKNOWN'
 
 export const USER_MESSAGES: Record<ErrorCode, string> = {
@@ -110,6 +114,10 @@ export const USER_MESSAGES: Record<ErrorCode, string> = {
   WHISPER_NOT_READY: 'Los subtítulos automáticos aún no están instalados.',
   WHISPER_FAILED: 'La transcripción ha fallado. Si es la primera vez, comprueba la conexión (hay que descargar el modelo); el detalle está en los registros.',
   WHISPER_CANCELED: 'Transcripción cancelada.',
+  VISION_INSTALL_FAILED: 'No se pudo instalar OpenCV. Comprueba la conexión a internet y vuelve a intentarlo; el detalle está en los registros.',
+  VISION_NOT_READY: 'La detección de cámara aún no está instalada.',
+  EDITOR_TOO_LONG: 'El clip es demasiado largo para las plataformas elegidas.',
+  VISION_FAILED: 'No se pudo analizar el vídeo para buscar la cámara. El detalle está en los registros.',
   UNKNOWN: 'Ocurrió un error inesperado. Revisa los registros para más detalle.'
 }
 

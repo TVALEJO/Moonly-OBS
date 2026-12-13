@@ -73,6 +73,10 @@ const api: CompanionApi = {
   editorMomentsCancel: () => call('editorMomentsCancel'),
   editorMomentsCut: (id) => call('editorMomentsCut', id),
   editorWhisperInstall: () => call('editorWhisperInstall'),
+  editorDetectCamera: (id) => call('editorDetectCamera', id),
+  editorVisionInstall: () => call('editorVisionInstall'),
+  editorBatchExport: (ids, presets) => call('editorBatchExport', ids, presets),
+  editorBatchCancel: () => call('editorBatchCancel'),
   editorWhisperDetect: () => call('editorWhisperDetect')
 }
 

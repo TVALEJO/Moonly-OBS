@@ -8,6 +8,7 @@
  * que escapar rutas de Windows ni de usuarios con caracteres raros.
  */
 import { buildAss, escapeFilterValue } from '../../shared/editor/captions'
+import { effectExprs } from '../../shared/editor/effects'
 import { BLUR_DOWNSCALE, composition, type Placement } from '../../shared/editor/geometry'
 import { CANVAS, timelineDuration, type AudioItem, type EditorProject } from '../../shared/editor/model'
 
@@ -115,6 +116,15 @@ export function buildRenderPlan(p: EditorProject, inp: RenderInputs): RenderPlan
     cur = `o${i}`
   })
 
+  // 2b) Zoom de impacto y vibración: sólo al vídeo compuesto (los subtítulos y textos no se mueven).
+  // zoompan (d=1: un fotograma de salida por cada uno de entrada); x/y en px del lienzo sin ampliar.
+  const fx = effectExprs(p.tracks.effects, 'in_time')
+  if (fx) {
+    const org = (d: 'iw' | 'ih', off: string) => `'max(0,min(${d}*zoom-${d},(${d}*zoom-${d})/2+(${off})))/zoom'`
+    g.push(`[${cur}]zoompan=z='${fx.zoom}':x=${org('iw', fx.dx)}:y=${org('ih', fx.dy)}:d=1:s=${CANVAS.width}x${CANVAS.height}:fps=${fps},setsar=1[fx]`)
+    cur = 'fx'
+  }
+
   // 3) Subtítulos con libass (debajo de los textos, que suelen ser títulos).
   const files: RenderPlan['files'] = []
   const ass = buildAss(p.tracks.subtitles, p.captions)
@@ -139,6 +149,15 @@ export function buildRenderPlan(p: EditorProject, inp: RenderInputs): RenderPlan
       cur = `x${i}`
     })
   }
+  // 4b) Flash: capa blanca con opacidad = intensidad que se desvanece linealmente (por encima de todo).
+  p.tracks.effects
+    .filter((e) => e.kind === 'flash')
+    .forEach((e, i) => {
+      const s0 = sec(e.startMs)
+      g.push(`color=c=white@${e.intensity.toFixed(3)}:s=${CANVAS.width}x${CANVAS.height}:r=${fps}:d=${T},format=yuva420p,fade=t=out:st=${s0}:d=${sec(e.durationMs)}:alpha=1[fw${i}]`)
+      g.push(`[${cur}][fw${i}]overlay=x=0:y=0:eof_action=pass:enable='between(t,${s0},${sec(e.startMs + e.durationMs)})'[fl${i}]`)
+      cur = `fl${i}`
+    })
   g.push(`[${cur}]format=yuv420p[vout]`)
 
   // 5) Audio: original (con volumen) + efectos de sonido + música.
@@ -153,7 +172,19 @@ export function buildRenderPlan(p: EditorProject, inp: RenderInputs): RenderPlan
         `volume=${a.volume.toFixed(3)},adelay=delays=${Math.round(a.startMs)}:all=1[a${i}]`
     )
   })
-  if (items.length) g.push(`[asrc]${items.map((_, i) => `[a${i}]`).join('')}amix=inputs=${items.length + 1}:duration=first:normalize=0[aout]`)
+  // Ducking: la música (mezclada) se comprime con el audio del clip como señal de control.
+  const nSfx = p.tracks.sfx.length
+  const nMus = p.tracks.music.length
+  const mixIn = ['[asrc]', ...p.tracks.sfx.map((_, i) => `[a${i}]`)]
+  if (nMus && p.musicDucking > 0 && p.source.hasAudio) {
+    const m = p.tracks.music.map((_, j) => `[a${nSfx + j}]`).join('')
+    g.push(nMus > 1 ? `${m}amix=inputs=${nMus}:duration=longest:normalize=0[mus]` : `${m}anull[mus]`)
+    g.push('[asrc]asplit=2[asrcm][asc]')
+    mixIn[0] = '[asrcm]'
+    g.push(`[mus][asc]${duckFilter(p.musicDucking)}[musd]`)
+    mixIn.push('[musd]')
+  } else mixIn.push(...p.tracks.music.map((_, j) => `[a${nSfx + j}]`))
+  if (items.length) g.push(`${mixIn.join('')}amix=inputs=${mixIn.length}:duration=first:normalize=0[aout]`)
   else g.push('[asrc]anull[aout]')
 
   const graph = g.join(';\n') + '\n'
@@ -192,6 +223,16 @@ export function buildRenderPlan(p: EditorProject, inp: RenderInputs): RenderPlan
     inp.outPath
   ]
   return { args, graph, files, durationMs: total, fps, warnings }
+}
+
+/**
+ * sidechaincompress (ffmpeg -h filter=sidechaincompress): entrada 0 = música, 1 = control (voz/juego).
+ * amount 0..1 → ratio 2..20 y umbral algo más bajo cuanto más fuerte; ataque rápido y suelta suave.
+ */
+export function duckFilter(amount: number): string {
+  const ratio = (2 + 18 * amount).toFixed(2)
+  const threshold = (0.06 - 0.04 * amount).toFixed(4)
+  return `sidechaincompress=threshold=${threshold}:ratio=${ratio}:attack=20:release=400:makeup=1`
 }
 
 /** Argumentos del proxy de ~540p para la vista previa (GOP corto para que el scrubbing sea fluido). */

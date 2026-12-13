@@ -82,6 +82,13 @@ Después puedes elegir un estilo (Clásico, Impacto, Karaoke, Neón, Cómic, Sim
 
 Sin GPU NVIDIA se usa la CPU con int8 y el modelo "small" (puede tardar más que la duración del clip). Como esta PC también se usa para jugar, activa **Transcribir con baja prioridad**; además, si hay un juego a pantalla completa, la app baja la prioridad sola.
 
+#### Efectos, cámara automática y exportación por lotes
+
+- **Efectos** (botón *Efecto* de la barra, pista *Efectos*): zoom de impacto, flash y vibración, con intensidad. Se ven en la vista previa igual que en el MP4 (`zoompan` y una capa blanca que se desvanece en ffmpeg).
+- **Cámara automática** (panel *Cámara automática*): busca tu cara con OpenCV en el clip original. Si es una webcam pequeña marca la zona de cámara y pone la plantilla *Cámara circular*; si la cámara ocupa todo el vídeo, reencuadra en vertical centrado en la cara. La primera vez pulsa *Instalar detección de cámara*: instala `opencv-python-headless` 4.14 (unos 50 MB) en el entorno de Python de la app. Se usa la 4.x porque la 5.x ya no incluye el detector de caras.
+- **Ducking**: con música en el proyecto aparece *Ducking de la música*; al exportar la música baja sola cuando suena el audio del clip (`sidechaincompress`). La vista previa no lo reproduce.
+- **Exportar varios** (lista de proyectos): elige proyectos y plataformas (TikTok, YouTube Shorts, Instagram Reels). Las tres aceptan el mismo MP4 1080×1920, así que se exporta una vez y se copia a `Clips OBS/Editados/<plataforma>`. Si un clip pasa del límite de una plataforma (Shorts 3 min; Reels sólo se recomiendan hasta 3 min; TikTok 30 min) se salta esa plataforma y se avisa.
+
 #### Momentos en una grabación larga
 
 En la pantalla *Editor*, tarjeta **Momentos en una grabación larga**: pulsa *Elegir grabación…* (un directo grabado o un VOD que ya tengas en disco). La app lo analiza en local y propone los mejores momentos con miniatura, hora y motivo:

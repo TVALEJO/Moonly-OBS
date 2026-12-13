@@ -1,4 +1,5 @@
 /** Línea de tiempo con 6 pistas: arrastrar, recortar bordes, zoom, imán y cabezal. */
+import { EFFECT_LABELS, type EffectKind } from '@shared/editor/effects'
 import { useRef, type PointerEvent as RPointerEvent } from 'react'
 import { snap, snapSpan } from '@shared/editor/history'
 import { TRACK_KINDS, TRACK_LABELS, timelineDuration, type EditorProject, type TrackKind } from '@shared/editor/model'
@@ -7,7 +8,7 @@ import { startDrag } from './Canvas'
 
 export type TimelineSel = { track: TrackKind; id: string } | null
 
-const SOON: Partial<Record<TrackKind, string>> = { subtitles: 'Genera los subtítulos en el panel Subtítulos', effects: 'Zoom, flash y vibración: próxima fase' }
+const SOON: Partial<Record<TrackKind, string>> = { subtitles: 'Genera los subtítulos en el panel Subtítulos', effects: 'Botón Efecto: zoom de impacto, flash o vibración' }
 const LABEL_W = 132
 
 export function fmtTime(ms: number): string {
@@ -85,6 +86,7 @@ export function Timeline(props: {
     if (track === 'elements') return it.text || 'Texto'
     if (track === 'sfx' || track === 'music') return it.asset
     if (track === 'subtitles') return it.words.map((w: { text: string }) => w.text).join(' ')
+    if (track === 'effects') return EFFECT_LABELS[it.kind as EffectKind] ?? ''
     return ''
   }
 

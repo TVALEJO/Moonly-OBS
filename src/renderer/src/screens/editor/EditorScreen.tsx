@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { SerializedError } from '@shared/errors'
 import { initHistory, pushHistory, redo, undo, type History } from '@shared/editor/history'
 import { clamp, newId, sourceTimeAt, timelineDuration, type EditorProject, type LayoutTemplate, type TrackKind } from '@shared/editor/model'
-import { addAudio, addText, applyTemplate, builtInTemplates, DEFAULT_CAMERA, removeItem, splitAt, updateItem } from '@shared/editor/templates'
+import { addEffect, addAudio, addText, applyTemplate, builtInTemplates, DEFAULT_CAMERA, removeItem, splitAt, updateItem } from '@shared/editor/templates'
 import type { AppState } from '@shared/state'
 import { Glyph } from '../../components/icons'
 import { Button, Card, Empty, ErrorNote, Pill, Progress, Segmented, Switch } from '../../components/ui'
@@ -11,6 +11,8 @@ import { useAction } from '../../store'
 import { loadCaptionFonts, loadEditorFont, Preview, SourceView } from './Canvas'
 import { CaptionsPanel } from './CaptionsPanel'
 import { MomentsCard } from './MomentsCard'
+import { EffectsPanel } from './EffectsPanel'
+import { BatchCard } from './BatchCard'
 import { fmtTime, Timeline, type TimelineSel } from './Timeline'
 
 export function EditorScreen({ state, openClip, onOpened }: { state: AppState; openClip: string | null; onOpened: () => void }) {
@@ -113,6 +115,9 @@ export function EditorScreen({ state, openClip, onOpened }: { state: AppState; o
       </Card>
       <div className="ed-span-all">
         <MomentsCard state={state} onOpen={setProject} />
+      </div>
+      <div className="ed-span-all">
+        <BatchCard state={state} />
       </div>
     </div>
   )
@@ -277,6 +282,11 @@ function Workspace({ state, initial, onClose }: { state: AppState; initial: Edit
     const r = addText(projRef.current, timeRef.current)
     change(r.project)
     setTlSel({ track: 'elements', id: r.id })
+  }
+  const addEffectItem = () => {
+    const r = addEffect(projRef.current, 'zoom', timeRef.current)
+    change(r.project)
+    setTlSel({ track: 'effects', id: r.id })
   }
   const importAudio = useAction(window.companion.editorImportAudio)
   const addAudioItem = async (kind: 'sfx' | 'music') => {
@@ -528,6 +538,7 @@ function Workspace({ state, initial, onClose }: { state: AppState; initial: Edit
               </label>
             </>
           )}
+          <EffectsPanel state={state} project={p} latest={() => projRef.current} selectedEffect={tlSel?.track === 'effects' ? tlSel.id : null} change={change} />
           <CaptionsPanel
             state={state}
             project={p}
@@ -577,7 +588,7 @@ function Workspace({ state, initial, onClose }: { state: AppState; initial: Edit
               ))}
             </div>
           ) : (
-            <p className="muted small">MP4 1080×1920 en "Clips OBS/Editados". Se usa el vídeo original, no la vista previa.</p>
+            <p className="muted small">MP4 1080×1920 en "Clips OBS/Editados", válido para TikTok, Shorts y Reels. Se usa el vídeo original, no la vista previa. Para exportar varios a la vez, usa "Exportar varios" en la lista de proyectos.</p>
           )}
           <ErrorNote error={render.error} onClose={render.clearError} />
         </div>
@@ -600,6 +611,9 @@ function Workspace({ state, initial, onClose }: { state: AppState; initial: Edit
         <span className="ed-sep" />
         <Button variant="ghost" size="sm" icon="text" onClick={addTextItem}>
           Texto
+        </Button>
+        <Button variant="ghost" size="sm" icon="wand" onClick={addEffectItem}>
+          Efecto
         </Button>
         <Button variant="ghost" size="sm" icon="plus" onClick={() => void addAudioItem('sfx')} disabled={importAudio.pending}>
           Efecto de sonido

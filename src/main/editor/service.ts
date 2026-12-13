@@ -12,6 +12,8 @@ import { AppError } from '../../shared/errors'
 import { createProject, ProjectError, validateProject, validateTemplate, type EditorProject, type LayoutTemplate, type ProjectSummary } from '../../shared/editor/model'
 import { applyTemplate, builtInTemplates, templateFromProject } from '../../shared/editor/templates'
 import { isInside, moveIntoClips } from '../features/clips'
+import { batchTargets, presetById, type BatchState, type ExportPresetId } from '../../shared/editor/presets'
+import { suggestFromFaces, type FaceSuggestion } from '../../shared/editor/reframe'
 import type { ScopedLogger } from '../logger'
 import { buildRenderPlan, cutArgs, FONT_FILE, parseProgress, parseStatsTime, proxyArgs, scanArgs, SCAN_RATE, SCENES_FILE, thumbArgs, transcribeAudioArgs, windowAudioArgs, type VideoEncoder } from './renderPlan'
 import { addKeywordScores, DEFAULT_KEYWORDS, DEFAULT_MOMENT_OPTIONS, findMoments, LoudnessMeter, parseSceneTimes, WINDOW_MS, type Moment } from '../../shared/editor/moments'
@@ -25,6 +27,8 @@ export interface RenderJob {
   status: 'running' | 'done' | 'error' | 'canceled'
   progress: number
   output: string | null
+  /** Todas las copias (exportación por lotes a varias plataformas); output es la primera. */
+  outputs: string[]
   error: string | null
   warnings: string[]
   startedAt: number
@@ -42,6 +46,7 @@ export interface EditorState {
   captionFonts: boolean
   whisper: WhisperState
   moments: MomentsState
+  batch: BatchState
 }
 
 export interface MomentsState {
@@ -170,6 +175,7 @@ export class EditorService extends EventEmitter {
   /** Promesas de los renders en curso (fuera del estado: no se pueden enviar por IPC). */
   private running = new Map<string, Promise<void>>()
   private templates: LayoutTemplate[] = []
+  private batch: BatchState = { status: 'idle', presets: [], items: [] }
   private locating: Promise<EditorState['ffmpeg']> | null = null
   readonly whisper: WhisperManager
   private readonly fontsDir: string | null
@@ -223,6 +229,11 @@ export class EditorService extends EventEmitter {
       exportDir: this.exportDir,
       captionFonts: !!this.fontsDir,
       whisper: this.whisper.state(),
+      batch: {
+        ...this.batch,
+        presets: [...this.batch.presets],
+        items: this.batch.items.map((i) => ({ ...i, outputs: [...i.outputs], warnings: [...i.warnings], progress: i.status === 'running' ? (this.jobs[i.projectId]?.progress ?? 0) : i.progress }))
+      },
       moments: { ...this.moments, vod: this.moments.vod ? { ...this.moments.vod } : null, moments: this.moments.moments.map((m) => ({ ...m, reasons: [...m.reasons], keywords: [...m.keywords] })), warnings: [...this.moments.warnings] }
     }
   }
@@ -369,7 +380,10 @@ export class EditorService extends EventEmitter {
   }
 
   load(id: string): EditorProject {
-    return this.readProject(id)
+    const p = this.readProject(id)
+    // Si la app se cerró mientras se preparaba la vista previa (queda proxy.tmp.mp4), se rehace.
+    void this.ensureProxy(p)
+    return p
   }
 
   /** Guarda lo que manda la interfaz. La fuente siempre se toma de disco, nunca de la interfaz. */
@@ -678,7 +692,13 @@ export class EditorService extends EventEmitter {
 
   // ------------------------------------------------------------------ render
 
-  async render(id: string): Promise<RenderJob> {
+  /**
+   * Exporta el proyecto. `dests`: carpetas de destino (por defecto "Clips OBS/Editados"); con varias,
+   * la primera recibe el archivo y el resto una copia. Todas deben estar dentro de exportDir.
+   */
+  async render(id: string, dests?: string[]): Promise<RenderJob> {
+    const targets = dests?.length ? dests : [this.exportDir]
+    if (!targets.every((d) => d === this.exportDir || isInside(this.exportDir, d))) throw new AppError('INVALID_INPUT', 'destino fuera de Editados')
     if (this.jobs[id]?.status === 'running') throw new AppError('EDITOR_BUSY')
     await this.ensureLocated()
     const tools = this.requireFfmpeg()
@@ -689,7 +709,7 @@ export class EditorService extends EventEmitter {
     const plan = buildRenderPlan(p, { sourcePath: source, assetPath: (a) => join(this.assetsDir(id), a), hasFont: !!this.fontFile, fontsDir: this.fontsDir, encoder: tools.encoder, outPath: 'out.mp4' })
     for (const f of plan.files) writeFileSync(join(work, f.name), f.content, 'utf8')
     if (this.fontFile && p.tracks.elements.length) copyFileSync(this.fontFile, join(work, FONT_FILE))
-    const job: RenderJob = { projectId: id, status: 'running', progress: 0, output: null, error: null, warnings: plan.warnings, startedAt: Date.now() }
+    const job: RenderJob = { projectId: id, status: 'running', progress: 0, output: null, outputs: [], error: null, warnings: plan.warnings, startedAt: Date.now() }
     this.jobs[id] = job
     this.changed()
     const done = this.spawnFfmpeg(`render:${id}`, plan.args, work, plan.durationMs, (f) => {
@@ -700,7 +720,15 @@ export class EditorService extends EventEmitter {
         const safe = p.name.replace(/[^A-Za-z0-9 _().-]+/g, '_').slice(0, 80) || 'Clip'
         const named = join(work, `${safe} (vertical).mp4`)
         renameSync(join(work, 'out.mp4'), named)
-        job.output = moveIntoClips(named, this.exportDir)
+        // Copias primero (mientras el archivo sigue en la carpeta de trabajo), luego se mueve el original.
+        const copies = targets.slice(1).map((d, k) => {
+          const tmp = join(work, `c${k}`)
+          mkdirSync(tmp, { recursive: true })
+          copyFileSync(named, join(tmp, basename(named)))
+          return moveIntoClips(join(tmp, basename(named)), d)
+        })
+        job.output = moveIntoClips(named, targets[0]!)
+        job.outputs = [job.output, ...copies]
         job.status = 'done'
         job.progress = 1
         this.d.log.info('Exportado', { id, output: job.output })
@@ -719,6 +747,77 @@ export class EditorService extends EventEmitter {
     this.running.set(id, done)
     void done.finally(() => this.running.delete(id))
     return { ...job }
+  }
+
+  // ------------------------------------------------------------------ exportación por lotes
+
+  /** Exporta varios proyectos, uno detrás de otro, a las carpetas de las plataformas elegidas. */
+  startBatch(ids: string[], presets: ExportPresetId[]): void {
+    if (this.batch.status === 'running') throw new AppError('EDITOR_BUSY')
+    const list = [...new Set(ids)].filter((id) => this.summaries.has(id))
+    const ps = [...new Set(presets)].filter((p) => !!presetById(p))
+    if (!list.length || !ps.length) throw new AppError('INVALID_INPUT', 'lote vacío')
+    this.batch = {
+      status: 'running',
+      presets: ps,
+      items: list.map((id) => ({ projectId: id, name: this.summaries.get(id)!.name, status: 'pending', progress: 0, outputs: [], warnings: [], error: null }))
+    }
+    this.changed()
+    this.batchDone = this.runBatch()
+  }
+  private batchDone: Promise<void> = Promise.resolve()
+  waitBatch(): Promise<void> {
+    return this.batchDone
+  }
+
+  private async runBatch(): Promise<void> {
+    for (const it of this.batch.items) {
+      if (this.batch.status !== 'running') break
+      it.status = 'running'
+      this.changed()
+      try {
+        const p = this.readProject(it.projectId)
+        const dur = timelineDuration(p)
+        const t = batchTargets(dur, this.batch.presets)
+        it.warnings.push(...t.warnings)
+        const dests = t.ok.map((pr) => join(this.exportDir, pr.folder))
+        if (!dests.length) throw new AppError('EDITOR_TOO_LONG')
+        await this.render(it.projectId, dests)
+        const job = await this.waitRender(it.projectId)
+        it.warnings.push(...job.warnings)
+        it.outputs = [...job.outputs]
+        it.status = job.status === 'done' ? 'done' : job.status === 'canceled' ? 'canceled' : 'error'
+        it.error = job.error
+        it.progress = 1
+      } catch (e) {
+        it.status = 'error'
+        it.error = e instanceof AppError ? e.code : 'EDITOR_RENDER_FAILED'
+        this.d.log.error('Lote: falló un proyecto', { id: it.projectId, e: String(e) })
+      }
+      this.changed()
+    }
+    for (const it of this.batch.items) if (it.status === 'pending') it.status = 'canceled'
+    if (this.batch.status === 'running') this.batch.status = 'done'
+    this.changed()
+  }
+
+  cancelBatch(): void {
+    if (this.batch.status !== 'running') return
+    this.batch.status = 'canceled'
+    const cur = this.batch.items.find((i) => i.status === 'running')
+    if (cur) this.cancel(cur.projectId)
+    this.changed()
+  }
+
+  // ------------------------------------------------------------------ cámara (OpenCV)
+
+  /** Busca caras en el clip original y propone zona de cámara o reencuadre vertical. */
+  async detectCamera(id: string): Promise<FaceSuggestion> {
+    await this.whisper.ensureDetected()
+    const p = this.readProject(id)
+    const source = this.checkClip(p.source.clip)
+    const r = await this.whisper.detectFaces(source, 24)
+    return suggestFromFaces(r.frames, r.width || p.source.width, r.height || p.source.height)
   }
 
   /** Para pruebas y para la interfaz: espera a que termine el render en curso. */

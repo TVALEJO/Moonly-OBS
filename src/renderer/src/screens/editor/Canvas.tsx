@@ -3,6 +3,7 @@
  * buildRenderPlan, así que lo que ves es lo que se exporta.
  */
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
+import { cropOrigin, effectFrame } from '@shared/editor/effects'
 import { composition, type Placement } from '@shared/editor/geometry'
 import { rectGuides, resizeRect, snapRectMove } from '@shared/editor/history'
 import { CANVAS, clamp, type EditorProject, type Layer, type Rect } from '@shared/editor/model'
@@ -135,8 +136,11 @@ function drawBlurredBackground(ctx: CanvasRenderingContext2D, video: HTMLVideoEl
   o.drawImage(offscreen, m + cw - 1, m, 1, ch, m + cw, m, m, ch)
   o.drawImage(offscreen, 0, m, cw + 2 * m, 1, 0, 0, cw + 2 * m, m)
   o.drawImage(offscreen, 0, m + ch - 1, cw + 2 * m, 1, 0, m + ch, cw + 2 * m, m)
+  // Respeta el zoom de los efectos (la transformación actual es PREVIEW_SCALE·zoom).
+  const m0 = ctx.getTransform()
+  const z = m0.a / PREVIEW_SCALE
   ctx.save()
-  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  ctx.setTransform(z, 0, 0, z, m0.e, m0.f)
   ctx.filter = `blur(${sigma}px)`
   ctx.drawImage(offscreen, -m, -m)
   ctx.restore()
@@ -149,12 +153,19 @@ export function drawComposition(ctx: CanvasRenderingContext2D, video: HTMLVideoE
   ctx.fillStyle = comp.background.kind === 'color' ? comp.background.color : '#000'
   ctx.fillRect(0, 0, CANVAS.width, CANVAS.height)
   const ready = !!video && video.readyState >= 2 && video.videoWidth > 0
+  // Zoom de impacto y vibración: igual que scale(eval=frame)+crop del render (effects.ts).
+  const fx = effectFrame(p.tracks.effects, tMs)
+  if (fx.zoom !== 1) {
+    const o = cropOrigin(fx)
+    ctx.setTransform(PREVIEW_SCALE * fx.zoom, 0, 0, PREVIEW_SCALE * fx.zoom, -o.x * PREVIEW_SCALE, -o.y * PREVIEW_SCALE)
+  }
   if (ready) {
     const kx = video.videoWidth / p.source.width
     const ky = video.videoHeight / p.source.height
-    if (comp.background.kind === 'blur') drawBlurredBackground(ctx, video, comp.background.placement, kx, ky, comp.background.blur.previewPx * PREVIEW_SCALE)
+    if (comp.background.kind === 'blur') drawBlurredBackground(ctx, video, comp.background.placement, kx, ky, comp.background.blur.previewPx * PREVIEW_SCALE * fx.zoom)
     for (const l of comp.layers) drawPlacement(ctx, video, l, kx, ky)
   }
+  ctx.setTransform(PREVIEW_SCALE, 0, 0, PREVIEW_SCALE, 0, 0)
   drawCaptions(ctx, p, tMs)
   for (const t of comp.texts) {
     if (tMs < t.startMs || tMs >= t.endMs) continue
@@ -170,6 +181,10 @@ export function drawComposition(ctx: CanvasRenderingContext2D, video: HTMLVideoE
     }
     ctx.fillStyle = t.color
     ctx.fillText(t.text, t.cx, y)
+  }
+  if (fx.flash > 0) {
+    ctx.fillStyle = `rgba(255,255,255,${fx.flash})`
+    ctx.fillRect(0, 0, CANVAS.width, CANVAS.height)
   }
 }
 

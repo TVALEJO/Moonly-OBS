@@ -1,3 +1,4 @@
+import type { ExportPresetId } from '../shared/editor/presets'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { app, BrowserWindow, dialog, globalShortcut, ipcMain, protocol, safeStorage, shell } from 'electron'
@@ -222,7 +223,18 @@ function registerIpc(c: CompanionCore): void {
       return c.editor.open(clip)
     },
     editorWhisperInstall: () => c.editor.whisper.install().then(() => null),
-    editorWhisperDetect: () => c.editor.whisper.detect().then(() => null)
+    editorWhisperDetect: () => c.editor.whisper.detect().then(() => null),
+    editorDetectCamera: (id: unknown) => c.editor.detectCamera(str(id, 'proyecto', 16)),
+    editorVisionInstall: () => c.editor.whisper.installOpencv().then(() => null),
+    editorBatchExport: (ids: unknown, presets: unknown) => {
+      if (!Array.isArray(ids) || !Array.isArray(presets) || ids.length > 100 || presets.length > 3) throw new AppError('INVALID_INPUT', 'lote')
+      c.editor.startBatch(
+        ids.map((x) => str(x, 'proyecto', 16)),
+        presets.map((x) => str(x, 'plataforma', 10) as ExportPresetId)
+      )
+      return null
+    },
+    editorBatchCancel: () => (c.editor.cancelBatch(), null)
   }
 
   ipcMain.handle(IPC.getState, () => c.getState())

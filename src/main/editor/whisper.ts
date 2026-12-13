@@ -12,11 +12,13 @@ import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import { existsSync, mkdirSync, readdirSync } from 'node:fs'
 import { constants as osConstants, setPriority } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { AppError } from '../../shared/errors'
 import type { ScopedLogger } from '../logger'
 
 export const FASTER_WHISPER_VERSION = '1.2.1'
+/** OpenCV 4.x: la 5.x ya no incluye el clasificador Haar de caras (comprobado con la 5.1.0.95). */
+export const OPENCV_VERSION = '4.14.0.94'
 export const WHISPER_MODELS = ['tiny', 'base', 'small', 'medium'] as const
 export type WhisperModel = (typeof WHISPER_MODELS)[number]
 /** Tamaño aproximado de descarga (Hugging Face, Systran/faster-whisper-*). */
@@ -43,6 +45,9 @@ export interface WhisperState {
   models: WhisperModel[]
   message: string | null
   job: TranscribeJob | null
+  /** Versión de OpenCV en el mismo entorno (detección de cámara), o null si no está. */
+  opencv: string | null
+  opencvInstalling: boolean
 }
 
 export interface WhisperDeps {
@@ -117,7 +122,7 @@ export function isFullscreenState(out: string): boolean {
 
 export class WhisperManager extends EventEmitter {
   private readonly platform: NodeJS.Platform
-  private st: WhisperState = { status: 'checking', python: null, fasterWhisper: null, gpu: null, cuda: false, models: [], message: null, job: null }
+  private st: WhisperState = { status: 'checking', python: null, fasterWhisper: null, gpu: null, cuda: false, models: [], message: null, job: null, opencv: null, opencvInstalling: false }
   private systemPython: { file: string; args: string[] } | null = null
   private proc: ChildProcess | null = null
   private detecting: Promise<void> | null = null
@@ -158,11 +163,13 @@ export class WhisperManager extends EventEmitter {
     this.set({ status: 'checking', message: null })
     const gpu = await this.nvidiaGpu()
     const models = this.downloadedModels()
+    // OpenCV se comprueba aparte: se puede tener la detección de cámara sin los subtítulos.
+    const opencv = existsSync(this.venvPython) ? await this.checkOpencv() : null
     if (existsSync(this.venvPython)) {
       try {
         const ev = (await run(this.venvPython, ['-I', this.d.scriptPath, '--check'], 60_000)).split(/\r?\n/).map(parseEvent).find((e) => e?.type === 'check')
         if (ev) {
-          this.set({ status: 'ready', python: String(ev.python), fasterWhisper: String(ev.faster_whisper), gpu, cuda: Number(ev.cuda_devices) > 0, models })
+          this.set({ status: 'ready', python: String(ev.python), fasterWhisper: String(ev.faster_whisper), gpu, cuda: Number(ev.cuda_devices) > 0, models, opencv })
           return
         }
       } catch (e) {
@@ -170,7 +177,7 @@ export class WhisperManager extends EventEmitter {
       }
     }
     this.systemPython = await this.findPython()
-    this.set({ status: this.systemPython ? 'not-installed' : 'no-python', python: null, fasterWhisper: null, gpu, cuda: false, models })
+    this.set({ status: this.systemPython ? 'not-installed' : 'no-python', python: null, fasterWhisper: null, gpu, cuda: false, models, opencv })
   }
 
   private downloadedModels(): WhisperModel[] {
@@ -214,6 +221,63 @@ export class WhisperManager extends EventEmitter {
       return isFullscreenState(await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', FULLSCREEN_PS], 15_000))
     } catch {
       return false
+    }
+  }
+
+  get detectScript(): string {
+    return join(dirname(this.d.scriptPath), 'detect.py')
+  }
+
+  private async checkOpencv(): Promise<string | null> {
+    const out = await run(this.venvPython, ['-I', this.detectScript, '--check'], 60_000).catch(() => '')
+    const cv = out.split(/\r?\n/).map(parseEvent).find((e) => e?.type === 'check')
+    return cv?.cascade ? String(cv.opencv) : null
+  }
+
+  /** Instala OpenCV (versión fijada) en el entorno de la app; si aún no existe, sólo crea el venv (sin faster-whisper). */
+  async installOpencv(): Promise<void> {
+    if (this.st.opencvInstalling || this.st.status === 'installing') throw new AppError('EDITOR_BUSY', 'instalando opencv')
+    this.set({ opencvInstalling: true, message: `Instalando OpenCV ${OPENCV_VERSION}…` })
+    try {
+      if (!this.d.pythonPath) {
+        if (!existsSync(this.venvPython)) {
+          this.systemPython ??= await this.findPython()
+          const py = this.systemPython
+          if (!py) {
+            this.set({ status: 'no-python' })
+            throw new AppError('WHISPER_NO_PYTHON', 'sin python')
+          }
+          mkdirSync(this.d.rootDir, { recursive: true })
+          await this.stream(py.file, [...py.args, '-m', 'venv', this.venvDir])
+        }
+        await this.stream(this.venvPython, ['-m', 'pip', 'install', '--disable-pip-version-check', '--no-input', `opencv-python-headless==${OPENCV_VERSION}`])
+      }
+      // Se comprueba antes de quitar "instalando" para que la interfaz no muestre otra vez el botón.
+      await this.detect()
+    } catch (e) {
+      if (e instanceof AppError && e.code === 'WHISPER_NO_PYTHON') throw e
+      this.d.log.error('opencv install', { err: String((e as Error).message) })
+      throw new AppError('VISION_INSTALL_FAILED', String((e as Error).message))
+    } finally {
+      this.set({ opencvInstalling: false, message: null })
+    }
+    if (!this.st.opencv) throw new AppError('VISION_INSTALL_FAILED', 'check tras instalar')
+  }
+
+  /** Caras en `samples` fotogramas repartidos por el vídeo (detect.py). */
+  async detectFaces(video: string, samples = 24): Promise<{ width: number; height: number; frames: { t: number; faces: [number, number, number, number][] }[] }> {
+    if (!this.st.opencv) throw new AppError('VISION_NOT_READY', 'opencv')
+    const out = await run(this.venvPython, ['-I', this.detectScript, '--video', video, '--samples', String(samples)], 180_000).catch((e) => {
+      this.d.log.error('detect', { err: String((e as Error).message), stderr: String((e as any).stderr ?? '').slice(-1000) })
+      throw new AppError('VISION_FAILED', String((e as Error).message))
+    })
+    const ev = out.split(/\r?\n/).map(parseEvent).find((e) => e?.type === 'faces' || e?.type === 'error')
+    if (!ev || ev.type !== 'faces' || !Array.isArray(ev.frames)) throw new AppError('VISION_FAILED', String(ev?.code ?? 'sin respuesta'))
+    const ok = (f: unknown): f is [number, number, number, number] => Array.isArray(f) && f.length === 4 && f.every((n) => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 1)
+    return {
+      width: Number(ev.width) || 0,
+      height: Number(ev.height) || 0,
+      frames: ev.frames.map((fr: any) => ({ t: Number(fr.t) || 0, faces: Array.isArray(fr.faces) ? fr.faces.filter(ok) : [] }))
     }
   }
 

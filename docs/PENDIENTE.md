@@ -11,7 +11,7 @@
 - [x] **Editor, Fase 1:** editor base (proyecto JSON, proxy, plantillas, línea de tiempo, deshacer/rehacer, export MP4).
 - [x] **Editor, Fase 2:** subtítulos con faster-whisper (palabra a palabra), estilos, edición y ASS/libass con fuentes OFL.
 - [x] **Editor, Fase 3:** momentos automáticos en grabaciones largas (picos de audio, cambios de escena, palabras clave; chat no disponible en Kick).
-- [ ] **Editor, Fase 4:** detección de cámara con OpenCV, efectos (zoom, flash, vibración), ducking de la música, exportación por lotes con presets.
+- [x] **Editor, Fase 4:** detección de cámara con OpenCV, efectos (zoom, flash, vibración), ducking de la música, exportación por lotes con presets.
 
 ## Verificado en este entorno
 
@@ -93,3 +93,16 @@
 - Las risas o gritos sólo se detectan por volumen: una partida siempre ruidosa da pocos picos.
 - Las palabras clave son fijas (lista en `src/shared/editor/moments.ts`).
 - No hay señal de chat (ver DECISIONES #41).
+
+## Editor de clips (Fase 4: efectos, cámara, ducking, lotes)
+
+**Verificado:** las expresiones de ffmpeg de los efectos dan lo mismo que la vista previa; render real con zoom (borde del cuadrado donde lo predice la vista previa), flash y vibración; ducking real (la música baja más de 8 dB con el clip sonando y vuelve); OpenCV 4.14 real sobre un vídeo sin caras (→ sin propuesta); lote real de 2 proyectos × 2 plataformas; en la app (CDP): botón Efecto, zoom y flash en la vista previa, instalación de OpenCV desde la interfaz, *Detectar cámara* y lote de 2 proyectos × 3 plataformas.
+
+**Sin verificar:** detección de una cara real (no hay vídeos con caras en el equipo de pruebas; hay un test opcional con `OC_TEST_FACE_VIDEO=<vídeo con tu cámara>`); instalación de OpenCV en Windows.
+
+**Limitaciones:**
+- El detector Haar sólo ve caras de frente; con la cara de perfil o con poca luz puede no encontrarla (entonces se marca a mano).
+- La vista previa no reproduce el ducking (sólo el MP4).
+- El zoom siempre es al centro del lienzo.
+
+**Corregido de paso:** al cerrar la app mientras se preparaba la vista previa, el proyecto se quedaba en "Preparando vista previa…" para siempre (ahora se rehace al abrirlo); la conexión entre PCs ya no cambia una IP que funciona por la de un puente de máquina virtual.

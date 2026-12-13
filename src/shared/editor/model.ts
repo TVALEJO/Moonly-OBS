@@ -5,6 +5,7 @@
  */
 
 import { cleanWord, defaultCaptionStyle, validateCaptionStyle, type CaptionItem, type CaptionStyle } from './captions'
+import { validateEffect, type EffectItem } from './effects'
 
 export const PROJECT_VERSION = 1
 export const CANVAS = { width: 1080, height: 1920 } as const
@@ -81,18 +82,14 @@ export interface AudioItem {
   volume: number
 }
 
-/** Pista reservada para una fase siguiente (efectos). */
-export interface PlaceholderItem {
-  id: string
-  startMs: number
-  durationMs: number
-}
+/** Antes de la fase 4 la pista de efectos sólo tenía tiempos; se conserva el nombre por compatibilidad. */
+export type PlaceholderItem = EffectItem
 
 export interface Tracks {
   video: VideoItem[]
   elements: TextItem[]
   sfx: AudioItem[]
-  effects: PlaceholderItem[]
+  effects: EffectItem[]
   subtitles: CaptionItem[]
   music: AudioItem[]
 }
@@ -134,6 +131,11 @@ export interface EditorProject {
   templateId: string | null
   /** Estilo de los subtítulos (campo añadido en la fase 2; los proyectos antiguos toman el de serie). */
   captions: CaptionStyle
+  /**
+   * Ducking (fase 4): cuánto baja la música cuando suena el audio del clip, 0 (nada) a 1 (mucho).
+   * Se hace al exportar con sidechaincompress; los proyectos antiguos toman 0,5.
+   */
+  musicDucking: number
 }
 
 export interface ProjectSummary {
@@ -322,7 +324,10 @@ export function validateProject(v: unknown): EditorProject {
     if (base.startMs > total) throw new ProjectError('subtítulo fuera del vídeo')
     return { ...base, words }
   })
-  const placeholders = (v: unknown, what: string) => arr(v ?? [], what, 500).map((x) => timed(obj(x, what), what))
+  const effects = arr(t.effects ?? [], 'efectos', 100).map((x) => {
+    const it = obj(x, 'efecto')
+    return { ...timed(it, 'efecto'), ...validateEffect(it) }
+  })
   const p: EditorProject = {
     version: PROJECT_VERSION,
     id: id(o.id, 'id'),
@@ -337,13 +342,14 @@ export function validateProject(v: unknown): EditorProject {
       video: packVideo(video),
       elements,
       sfx: audioItems(t.sfx, 'efectos de sonido'),
-      effects: placeholders(t.effects, 'efectos'),
+      effects,
       subtitles,
       music: audioItems(t.music, 'música')
     },
     sourceVolume: num(o.sourceVolume, 'volumen', 0, 2),
     templateId: o.templateId == null ? null : str(o.templateId, 'plantilla', 60),
-    captions: validateCaptionStyle(o.captions)
+    captions: validateCaptionStyle(o.captions),
+    musicDucking: o.musicDucking == null ? 0.5 : num(o.musicDucking, 'ducking', 0, 1)
   }
   return p
 }
@@ -375,6 +381,7 @@ export function createProject(id: string, name: string, source: SourceInfo, now 
     tracks: { video: [{ id: newId('v'), startMs: 0, durationMs: source.durationMs, inMs: 0 }], elements: [], sfx: [], effects: [], subtitles: [], music: [] },
     sourceVolume: 1,
     templateId: null,
-    captions: defaultCaptionStyle()
+    captions: defaultCaptionStyle(),
+    musicDucking: 0.5
   }
 }

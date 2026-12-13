@@ -3,6 +3,8 @@ import type { FeaturesState } from '../main/hub'
 import type { EditorState, TranscribeOptions } from '../main/editor/service'
 import type { TranscribeResult } from '../main/editor/whisper'
 import type { EditorProject } from './editor/model'
+import type { ExportPresetId } from './editor/presets'
+import type { FaceSuggestion } from './editor/reframe'
 import type { CloudProviderId, Goal, MicPreset, Platform, PresetSummary, Quality, SceneTemplateResult, TransitionChoice } from './features'
 import type {
   AppSettings,
@@ -117,6 +119,11 @@ export interface CompanionApi {
   editorMomentsCut(id: string): Promise<IpcRes<EditorProject>>
   editorWhisperInstall(): Promise<IpcRes<null>>
   editorWhisperDetect(): Promise<IpcRes<null>>
+  /** Busca caras con OpenCV en el clip original y propone cámara o reencuadre. */
+  editorDetectCamera(id: string): Promise<IpcRes<FaceSuggestion>>
+  editorVisionInstall(): Promise<IpcRes<null>>
+  editorBatchExport(ids: string[], presets: ExportPresetId[]): Promise<IpcRes<null>>
+  editorBatchCancel(): Promise<IpcRes<null>>
 }
 
 export type HelpTopic = 'twitchKey' | 'youtubeKey' | 'googleConsole' | 'ndiRuntime' | 'rclone' | 'youtubeQuota' | 'ffmpeg' | 'python' | 'whisperGpu'

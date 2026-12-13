@@ -34,3 +34,5 @@ Textos de la interfaz y errores en español. Estilo visual: violeta nocturno, si
 - Subtítulos: `src/shared/editor/captions.ts` (bloques, disposición como libass, ASS, escape de rutas)
   y `src/main/editor/whisper.ts` + `resources/editor/transcribe.py` (faster-whisper en venv propio).
   Tests reales opcionales: `OC_TEST_WHISPER_PY` y `OC_TEST_WHISPER_MODELS`.
+- Efectos (`src/shared/editor/effects.ts`): misma envolvente en JS (vista previa) y en expresiones de ffmpeg (`zoompan`, flash con `fade` de alfa).
+  Cámara: `resources/editor/detect.py` (OpenCV 4.x, Haar) + `src/shared/editor/reframe.ts`. Lotes: `src/shared/editor/presets.ts`.

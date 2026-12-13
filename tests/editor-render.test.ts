@@ -3,7 +3,7 @@
  * cada píxel del MP4 debe tener el color que la geometría de la vista previa dice que tendrá.
  */
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
@@ -167,4 +167,30 @@ describe.runIf(!!ffmpeg)('Editor: render real (ffmpeg + ffprobe)', () => {
     await svc.render(id)
     expect((await svc.waitRender(id)).status).toBe('done')
   }, 120_000)
+})
+
+describe.runIf(!!ffmpeg)('Editor: vista previa tras cerrar a medias', () => {
+  it('al cargar un proyecto sin proxy (quedó proxy.tmp.mp4) se vuelve a preparar', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'oc-px-'))
+    const clips = join(root, 'Clips OBS')
+    mkdirSync(clips, { recursive: true })
+    const clip = join(clips, 'Partida.mp4')
+    execFileSync(ffmpeg!, ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=1280x720:r=30:d=2', '-c:v', 'libx264', '-preset', 'ultrafast', clip])
+    const svc = new EditorService({ rootDir: join(root, 'editor'), clipsDir: () => clips, log: nullLogger })
+    await svc.start()
+    const id = (await svc.open(clip)).id
+    svc.cancel(id) // no afecta al proxy; sólo para dejar claro que no hay render
+    // Simula el cierre a medias: sin proxy.mp4 y con un temporal.
+    const dir = join(root, 'editor', 'projects', id)
+    for (let i = 0; i < 100 && !existsSync(join(dir, 'proxy.mp4')); i++) await new Promise((r) => setTimeout(r, 100))
+    rmSync(join(dir, 'proxy.mp4'), { force: true })
+    writeFileSync(join(dir, 'proxy.tmp.mp4'), 'a medias')
+    const svc2 = new EditorService({ rootDir: join(root, 'editor'), clipsDir: () => clips, log: nullLogger })
+    await svc2.start()
+    expect(svc2.state().proxies[id]).toBeUndefined()
+    svc2.load(id)
+    for (let i = 0; i < 100 && svc2.state().proxies[id] !== 'ready'; i++) await new Promise((r) => setTimeout(r, 100))
+    expect(svc2.state().proxies[id]).toBe('ready')
+    expect(existsSync(join(dir, 'proxy.mp4'))).toBe(true)
+  }, 60_000)
 })

@@ -329,9 +329,11 @@ export class CompanionCore extends EventEmitter {
     const p = this.settings.get().pairedPeer
     const key = this.secrets.has('peer.pairingKey') ? this.secrets.get('peer.pairingKey') : null
     if (!p || !key) throw new AppError('PEER_NOT_PAIRED')
-    // Si el descubrimiento ve a la PC con otra IP (DHCP), usamos la nueva.
+    // Si el descubrimiento ve a la PC con otra IP (DHCP), usamos la nueva, pero sólo si la guardada ha
+    // dejado de responder: con varias interfaces (puentes de máquinas virtuales, VPN) el anuncio puede
+    // llegar por una IP que no sirve y no hay que cambiar una que funciona.
     const seen = this.discovery?.list().find((d) => d.id === p.id)
-    if (seen && seen.host !== p.host) {
+    if (seen && seen.host !== p.host && !this.state.peer.reachable) {
       this.settings.update({ pairedPeer: { ...p, host: seen.host, port: seen.port } })
       this.patch({ settings: this.settings.get() })
       return new PeerClient(seen.host, seen.port, key)
