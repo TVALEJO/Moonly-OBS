@@ -569,6 +569,32 @@ export class FeatureHub {
     }
   }
 
+  /**
+   * Instalar con OBS abierto: lo cierra (nunca en directo ni grabando), instala y lo vuelve a abrir.
+   * La app se reconecta sola a OBS al abrirse.
+   */
+  async installPluginClosingObs(id: string): Promise<void> {
+    if (await this.d.obsInstall.isRunning()) {
+      const st = this.d.obs.getStatus()
+      if (st.streaming || st.recording) throw new AppError('OBS_MUST_BE_CLOSED', 'en directo', 'Estás en directo o grabando: termina antes de instalar plugins (hay que reiniciar OBS).')
+      if (st.replayBuffer) await this.d.obs.call('StopReplayBuffer').catch(() => undefined)
+      this.set({ plugins: { ...this.state.plugins, obsRunning: true, busyId: id, progress: 0 } })
+      try {
+        await this.d.obsInstall.quit()
+      } finally {
+        this.set({ plugins: { ...this.state.plugins, busyId: null, progress: null } })
+      }
+      try {
+        await this.installPlugin(id)
+      } finally {
+        await this.d.obsInstall.launch().catch((e) => this.d.log.warn('No pude volver a abrir OBS', { e: String(e) }))
+        await this.refreshPlugins()
+      }
+      return
+    }
+    await this.installPlugin(id)
+  }
+
   async rollbackPlugin(id: string): Promise<void> {
     this.plugin(id)
     if (await this.d.obsInstall.isRunning()) throw new AppError('OBS_MUST_BE_CLOSED')

@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import type { PluginView } from '@shared/features'
 import type { AppState } from '@shared/state'
 import { Glyph } from '../components/icons'
@@ -14,6 +15,12 @@ const STATE_PILL: Record<PluginView['state'], { label: string; tone: 'ok' | 'war
 export function PluginsScreen({ state }: { state: AppState }) {
   const p = state.features.plugins
   const refresh = useAction(window.companion.refreshPlugins)
+  // Vuelve a mirar cada pocos segundos si OBS está abierto (y qué hay instalado).
+  useEffect(() => {
+    void window.companion.refreshPlugins()
+    const t = setInterval(() => void window.companion.refreshPlugins(), 4000)
+    return () => clearInterval(t)
+  }, [])
   return (
     <div className="grid">
       <Card
@@ -33,19 +40,19 @@ export function PluginsScreen({ state }: { state: AppState }) {
         {p.obsRunning && (
           <div className="note">
             <Glyph name="alert" size={18} />
-            <span>OBS está abierto. Ciérralo para instalar, actualizar o quitar plugins.</span>
+            <span>OBS está abierto. Al pulsar Instalar o Actualizar, la app cierra OBS, instala el plugin y vuelve a abrir OBS (si estás en directo o grabando, espera a terminar). Para volver atrás o quitar un plugin, cierra OBS.</span>
           </div>
         )}
       </Card>
       {p.items.map((it) => (
-        <PluginCard key={it.id} it={it} busy={p.busyId === it.id} progress={p.busyId === it.id ? p.progress : null} disabled={p.obsRunning || (!!p.busyId && p.busyId !== it.id)} />
+        <PluginCard key={it.id} it={it} busy={p.busyId === it.id} progress={p.busyId === it.id ? p.progress : null} obsRunning={p.obsRunning} disabled={!!p.busyId && p.busyId !== it.id} />
       ))}
     </div>
   )
 }
 
-function PluginCard({ it, busy, progress, disabled }: { it: PluginView; busy: boolean; progress: number | null; disabled: boolean }) {
-  const install = useAction(window.companion.installPlugin)
+function PluginCard({ it, busy, progress, disabled, obsRunning }: { it: PluginView; busy: boolean; progress: number | null; disabled: boolean; obsRunning: boolean }) {
+  const install = useAction(window.companion.installPluginClosingObs)
   const rollback = useAction(window.companion.rollbackPlugin)
   const remove = useAction(window.companion.uninstallPlugin)
   const pill = STATE_PILL[it.state]
@@ -65,7 +72,7 @@ function PluginCard({ it, busy, progress, disabled }: { it: PluginView; busy: bo
       <div className="row">
         {(it.state === 'not_installed' || it.state === 'update_available') && (
           <Button icon="download" pending={busy || install.pending} disabled={disabled} onClick={() => void install.run(it.id)}>
-            {it.state === 'update_available' ? 'Actualizar' : 'Instalar'}
+            {obsRunning ? (it.state === 'update_available' ? 'Cerrar OBS y actualizar' : 'Cerrar OBS e instalar') : it.state === 'update_available' ? 'Actualizar' : 'Instalar'}
           </Button>
         )}
         {it.state === 'installed' && !managed && (
@@ -74,12 +81,12 @@ function PluginCard({ it, busy, progress, disabled }: { it: PluginView; busy: bo
           </Button>
         )}
         {it.hasBackup && (
-          <Button variant="secondary" icon="history" pending={rollback.pending} disabled={disabled} onClick={() => void rollback.run(it.id)}>
+          <Button variant="secondary" icon="history" pending={rollback.pending} disabled={disabled || obsRunning} onClick={() => void rollback.run(it.id)}>
             Volver a la anterior
           </Button>
         )}
         {managed && (
-          <Button variant="ghost" icon="trash" pending={remove.pending} disabled={disabled} onClick={() => void remove.run(it.id)}>
+          <Button variant="ghost" icon="trash" pending={remove.pending} disabled={disabled || obsRunning} onClick={() => void remove.run(it.id)}>
             Quitar
           </Button>
         )}

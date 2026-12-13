@@ -59,6 +59,7 @@ const api: CompanionApi = {
   openBackupsDir: () => call('openBackupsDir'),
   refreshPlugins: () => call('refreshPlugins'),
   installPlugin: (id) => call('installPlugin', id),
+  installPluginClosingObs: (id) => call('installPluginClosingObs', id),
   rollbackPlugin: (id) => call('rollbackPlugin', id),
   uninstallPlugin: (id) => call('uninstallPlugin', id),
   openPluginPage: (id) => call('openPluginPage', id),

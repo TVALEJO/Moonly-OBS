@@ -110,6 +110,8 @@ export interface CompanionApi {
   // Fase 5
   refreshPlugins(): Promise<IpcRes<null>>
   installPlugin(id: string): Promise<IpcRes<null>>
+  /** Igual, pero si OBS está abierto lo cierra, instala y lo vuelve a abrir. */
+  installPluginClosingObs(id: string): Promise<IpcRes<null>>
   rollbackPlugin(id: string): Promise<IpcRes<null>>
   uninstallPlugin(id: string): Promise<IpcRes<null>>
   openPluginPage(id: string): Promise<IpcRes<null>>

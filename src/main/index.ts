@@ -181,6 +181,7 @@ function registerIpc(c: CompanionCore): void {
     // ---- Fase 5
     refreshPlugins: () => h.refreshPlugins().then(() => null),
     installPlugin: (id: unknown) => h.installPlugin(str(id, 'plugin', 40)).then(() => null),
+    installPluginClosingObs: (id: unknown) => h.installPluginClosingObs(str(id, 'plugin', 40)).then(() => null),
     rollbackPlugin: (id: unknown) => h.rollbackPlugin(str(id, 'plugin', 40)).then(() => null),
     uninstallPlugin: (id: unknown) => h.uninstallPlugin(str(id, 'plugin', 40)).then(() => null),
     openPluginPage: (id: unknown) => h.openPluginPage(str(id, 'plugin', 40)).then(() => null),

@@ -67,6 +67,24 @@ export class ObsInstall {
   }
 
   /**
+   * Cierra OBS como si pulsaras Salir (sin forzar): en Mac con el evento "quit" de AppleScript y en
+   * Windows con taskkill SIN /F (manda el cierre normal a la ventana). Espera hasta `timeoutMs`.
+   */
+  async quit(timeoutMs = 20_000): Promise<void> {
+    if (!(await this.isRunning())) return
+    this.log.info('Cerrando OBS')
+    if (this.env.platform === 'darwin') await run('osascript', ['-e', 'tell application "OBS" to quit']).catch(() => undefined)
+    else if (this.env.platform === 'win32') await run('taskkill', ['/IM', 'obs64.exe'], { windowsHide: true }).catch(() => undefined)
+    else await run('pkill', ['-TERM', '-x', 'obs']).catch(() => undefined)
+    const until = Date.now() + timeoutMs
+    while (Date.now() < until) {
+      if (!(await this.isRunning())) return
+      await new Promise((r) => setTimeout(r, 500))
+    }
+    throw new AppError('OBS_MUST_BE_CLOSED', 'OBS no se cerró', 'OBS no se cerró solo. Ciérralo tú (puede que esté preguntando algo) y vuelve a pulsar Instalar.')
+  }
+
+  /**
    * Activa el servidor WebSocket con contraseña aleatoria. Sólo con OBS cerrado
    * (OBS sobrescribe config.json al salir). Devuelve la contraseña vigente.
    */
