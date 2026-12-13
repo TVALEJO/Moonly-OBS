@@ -201,6 +201,26 @@ function registerIpc(c: CompanionCore): void {
       })
     },
     editorCancelTranscribe: () => (c.editor.cancelTranscribe(), null),
+    editorMomentsAnalyze: async (o: unknown) => {
+      const opts = (o && typeof o === 'object' ? o : {}) as Record<string, unknown>
+      // Sólo en desarrollo: archivo fijo para las pruebas automáticas (el diálogo nativo no se puede pulsar).
+      const devPick = !app.isPackaged ? process.env.OC_PICK_FILE : undefined
+      const r = devPick ? { canceled: false, filePaths: [devPick] } : await dialog.showOpenDialog({
+        title: 'Elige una grabación larga',
+        defaultPath: app.getPath('videos'),
+        properties: ['openFile'],
+        filters: [{ name: 'Vídeo', extensions: ['mp4', 'mov', 'mkv', 'm4v', 'webm', 'flv'] }]
+      })
+      if (r.canceled || !r.filePaths[0]) return false
+      const count = typeof opts.count === 'number' && Number.isFinite(opts.count) ? opts.count : 10
+      await c.editor.startMoments(r.filePaths[0], { count, keywords: opts.keywords === true, lowPriority: opts.lowPriority === true })
+      return true
+    },
+    editorMomentsCancel: () => (c.editor.cancelMoments(), null),
+    editorMomentsCut: async (id: unknown) => {
+      const clip = await c.editor.cutMoment(str(id, 'momento', 8))
+      return c.editor.open(clip)
+    },
     editorWhisperInstall: () => c.editor.whisper.install().then(() => null),
     editorWhisperDetect: () => c.editor.whisper.detect().then(() => null)
   }

@@ -10,7 +10,7 @@
 - [x] **Fase 6:** pantalla principal final, empaquetado .dmg universal y .exe, CI.
 - [x] **Editor, Fase 1:** editor base (proyecto JSON, proxy, plantillas, línea de tiempo, deshacer/rehacer, export MP4).
 - [x] **Editor, Fase 2:** subtítulos con faster-whisper (palabra a palabra), estilos, edición y ASS/libass con fuentes OFL.
-- [ ] **Editor, Fase 3:** momentos automáticos en grabaciones largas (picos de audio, palabras clave, cambios de escena).
+- [x] **Editor, Fase 3:** momentos automáticos en grabaciones largas (picos de audio, cambios de escena, palabras clave; chat no disponible en Kick).
 - [ ] **Editor, Fase 4:** detección de cámara con OpenCV, efectos (zoom, flash, vibración), ducking de la música, exportación por lotes con presets.
 
 ## Verificado en este entorno
@@ -81,3 +81,15 @@
 - Un bloque tiene como mucho 2 líneas; las palabras muy largas pueden salirse de los lados (igual en la vista previa y en el MP4).
 - La primera transcripción descarga el modelo (huggingface.co) y necesita internet.
 - El desplazamiento horizontal de las fuentes inclinadas (Bangers) puede variar 2-4 px entre canvas y libass.
+
+## Editor de clips (Fase 3: momentos)
+
+**Verificado:** tests puros de volumen, picos, escenas y palabras clave; ffmpeg real con una grabación sintética de 3 min (dos gritos y una ráfaga de cortes → los 3 momentos, recorte de 30 s en `Clips OBS/Momentos` que se abre en el editor); Whisper real encuentra "no puede ser" e "increíble" en el momento; en la app (CDP) análisis, miniaturas y *Crear clip*.
+
+**Sin verificar:** grabaciones reales de varias horas (tiempo de análisis: dominado por decodificar el vídeo; 4 fps a 160 px); detección de pantalla completa en Windows.
+
+**Limitaciones:**
+- Los resultados del análisis viven en memoria: al cerrar la app hay que volver a analizar.
+- Las risas o gritos sólo se detectan por volumen: una partida siempre ruidosa da pocos picos.
+- Las palabras clave son fijas (lista en `src/shared/editor/moments.ts`).
+- No hay señal de chat (ver DECISIONES #41).

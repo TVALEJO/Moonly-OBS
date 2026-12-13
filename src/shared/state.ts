@@ -111,6 +111,10 @@ export interface CompanionApi {
   editorLocateFfmpeg(): Promise<IpcRes<null>>
   editorTranscribe(id: string, opts: TranscribeOptions): Promise<IpcRes<TranscribeResult>>
   editorCancelTranscribe(): Promise<IpcRes<null>>
+  editorMomentsAnalyze(opts: { count: number; keywords: boolean; lowPriority: boolean }): Promise<IpcRes<boolean>>
+  editorMomentsCancel(): Promise<IpcRes<null>>
+  /** Recorta el momento a "Clips OBS/Momentos" y lo abre como proyecto. */
+  editorMomentsCut(id: string): Promise<IpcRes<EditorProject>>
   editorWhisperInstall(): Promise<IpcRes<null>>
   editorWhisperDetect(): Promise<IpcRes<null>>
 }

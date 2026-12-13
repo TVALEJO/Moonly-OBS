@@ -69,6 +69,9 @@ const api: CompanionApi = {
   editorLocateFfmpeg: () => call('editorLocateFfmpeg'),
   editorTranscribe: (id, o) => call('editorTranscribe', id, o),
   editorCancelTranscribe: () => call('editorCancelTranscribe'),
+  editorMomentsAnalyze: (o) => call('editorMomentsAnalyze', o),
+  editorMomentsCancel: () => call('editorMomentsCancel'),
+  editorMomentsCut: (id) => call('editorMomentsCut', id),
   editorWhisperInstall: () => call('editorWhisperInstall'),
   editorWhisperDetect: () => call('editorWhisperDetect')
 }

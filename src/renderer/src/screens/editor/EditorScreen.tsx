@@ -10,6 +10,7 @@ import { fmtDate, fmtDuration } from '../../format'
 import { useAction } from '../../store'
 import { loadCaptionFonts, loadEditorFont, Preview, SourceView } from './Canvas'
 import { CaptionsPanel } from './CaptionsPanel'
+import { MomentsCard } from './MomentsCard'
 import { fmtTime, Timeline, type TimelineSel } from './Timeline'
 
 export function EditorScreen({ state, openClip, onOpened }: { state: AppState; openClip: string | null; onOpened: () => void }) {
@@ -110,6 +111,9 @@ export function EditorScreen({ state, openClip, onOpened }: { state: AppState; o
         {opening && <p className="muted small">Abriendo el clip…</p>}
         <ErrorNote error={error} onClose={() => setError(null)} />
       </Card>
+      <div className="ed-span-all">
+        <MomentsCard state={state} onOpen={setProject} />
+      </div>
     </div>
   )
 }

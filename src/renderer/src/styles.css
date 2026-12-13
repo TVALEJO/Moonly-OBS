@@ -1784,3 +1784,10 @@ code {
 .ed-cap-text { width: 100%; min-height: 64px; resize: vertical; }
 .ed-cap-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .ed-cap-row label { display: flex; gap: 6px; align-items: center; font-size: 12px; }
+.ed-moments { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ed-moments li { display: flex; align-items: center; gap: 12px; padding: 8px; border-radius: 10px; background: rgba(255, 255, 255, 0.03); }
+.ed-moments img, .ed-moment-ph { width: 120px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; background: #000; flex: none; }
+.ed-span-all { grid-column: 1 / -1; min-width: 0; }
+.ed-moments .grow { min-width: 0; }
+.ed-moments strong, .ed-moments .muted { white-space: nowrap; }
+.ed-moments .grow > .muted { white-space: normal; }

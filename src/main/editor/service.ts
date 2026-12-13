@@ -13,7 +13,9 @@ import { createProject, ProjectError, validateProject, validateTemplate, type Ed
 import { applyTemplate, builtInTemplates, templateFromProject } from '../../shared/editor/templates'
 import { isInside, moveIntoClips } from '../features/clips'
 import type { ScopedLogger } from '../logger'
-import { buildRenderPlan, FONT_FILE, parseProgress, proxyArgs, transcribeAudioArgs, type VideoEncoder } from './renderPlan'
+import { buildRenderPlan, cutArgs, FONT_FILE, parseProgress, parseStatsTime, proxyArgs, scanArgs, SCAN_RATE, SCENES_FILE, thumbArgs, transcribeAudioArgs, windowAudioArgs, type VideoEncoder } from './renderPlan'
+import { addKeywordScores, DEFAULT_KEYWORDS, DEFAULT_MOMENT_OPTIONS, findMoments, LoudnessMeter, parseSceneTimes, WINDOW_MS, type Moment } from '../../shared/editor/moments'
+import { constants as osConstants, setPriority } from 'node:os'
 import { CAPTION_FONTS, CAPTION_FONT_IDS, type CaptionFontId } from '../../shared/editor/captions'
 import { timelineDuration } from '../../shared/editor/model'
 import { WHISPER_MODELS, WhisperManager, type TranscribeResult, type WhisperModel, type WhisperState } from './whisper'
@@ -39,6 +41,25 @@ export interface EditorState {
   /** Fuentes de los subtítulos disponibles (resources/fonts). */
   captionFonts: boolean
   whisper: WhisperState
+  moments: MomentsState
+}
+
+export interface MomentsState {
+  vod: { id: string; name: string; durationMs: number } | null
+  status: 'idle' | 'running' | 'done' | 'error' | 'canceled'
+  phase: 'scan' | 'thumbs' | 'keywords' | null
+  progress: number
+  moments: Moment[]
+  warnings: string[]
+  error: string | null
+  /** Momento que se está recortando. */
+  cutting: string | null
+}
+
+export interface MomentsOptions {
+  count: number
+  keywords: boolean
+  lowPriority: boolean
 }
 
 export interface TranscribeOptions {
@@ -153,6 +174,10 @@ export class EditorService extends EventEmitter {
   readonly whisper: WhisperManager
   private readonly fontsDir: string | null
   private asrCanceled = false
+  private moments: MomentsState = { vod: null, status: 'idle', phase: null, progress: 0, moments: [], warnings: [], error: null, cutting: null }
+  /** Ruta de la grabación elegida en el diálogo del proceso principal (nunca llega de la interfaz). */
+  private vodPath: string | null = null
+  private momentsCanceled = false
 
   constructor(private readonly d: EditorDeps) {
     super()
@@ -197,7 +222,8 @@ export class EditorService extends EventEmitter {
       font: !!this.fontFile,
       exportDir: this.exportDir,
       captionFonts: !!this.fontsDir,
-      whisper: this.whisper.state()
+      whisper: this.whisper.state(),
+      moments: { ...this.moments, vod: this.moments.vod ? { ...this.moments.vod } : null, moments: this.moments.moments.map((m) => ({ ...m, reasons: [...m.reasons], keywords: [...m.keywords] })), warnings: [...this.moments.warnings] }
     }
   }
   private changed(): void {
@@ -409,6 +435,10 @@ export class EditorService extends EventEmitter {
         const p = this.readProject(id)
         return p.source.height <= 600 ? this.checkClip(p.source.clip) : null
       }
+      if (kind === 'moment' && name && this.moments.vod?.id === id && /^m\d{1,3}\.jpg$/.test(name)) {
+        const f = join(this.momentsDir(id), name)
+        return existsSync(f) ? f : null
+      }
       if (kind === 'asset' && name) {
         const f = join(this.assetsDir(id), name)
         return isInside(this.assetsDir(id), f) && existsSync(f) ? f : null
@@ -478,6 +508,172 @@ export class EditorService extends EventEmitter {
     this.asrCanceled = true
     for (const [k, p] of this.procs) if (k.startsWith('asr:')) p.kill('SIGKILL')
     this.whisper.cancel()
+  }
+
+  // ------------------------------------------------------------------ momentos
+
+  private momentsDir(vodId: string): string {
+    if (!/^[a-f0-9]{16}$/.test(vodId)) throw new AppError('EDITOR_NOT_FOUND', vodId)
+    return join(this.d.rootDir, 'moments', vodId)
+  }
+  private setMoments(p: Partial<MomentsState>): void {
+    this.moments = { ...this.moments, ...p }
+    this.changed()
+  }
+
+  /**
+   * Analiza una grabación larga (elegida por el usuario en el diálogo) y propone momentos.
+   * Corre en segundo plano; el estado va en `moments`. Devuelve al terminar (para pruebas).
+   */
+  async analyzeVod(file: string, o: MomentsOptions): Promise<void> {
+    if (this.moments.status === 'running') throw new AppError('EDITOR_BUSY', 'momentos')
+    await this.ensureLocated()
+    const tools = this.requireFfmpeg()
+    const ext = extname(file).toLowerCase()
+    if (!VIDEO_EXT.has(ext) || !existsSync(file)) throw new AppError('EDITOR_MEDIA', file)
+    const real = realpathSync(file)
+    const info = await this.probe(real)
+    if (!info.hasVideo || info.durationMs < 10_000) throw new AppError('EDITOR_MEDIA', 'grabación demasiado corta o sin vídeo')
+    const vodId = createHash('sha256').update(real).digest('hex').slice(0, 16)
+    const dir = this.momentsDir(vodId)
+    rmSync(dir, { recursive: true, force: true })
+    mkdirSync(dir, { recursive: true })
+    this.vodPath = real
+    this.momentsCanceled = false
+    const warnings: string[] = ['Velocidad del chat: no disponible (Kick no ofrece el historial del chat en su API pública).']
+    if (!info.hasAudio) warnings.push('La grabación no tiene audio: sólo se usan los cambios de escena.')
+    // Si hay un juego a pantalla completa, el análisis va con baja prioridad.
+    const low = o.lowPriority || (await this.whisper.fullscreenBusy())
+    if (low && !o.lowPriority) warnings.push('Hay un juego a pantalla completa: el análisis va con baja prioridad.')
+    this.setMoments({ vod: { id: vodId, name: basename(real), durationMs: info.durationMs }, status: 'running', phase: 'scan', progress: 0, moments: [], warnings, error: null, cutting: null })
+    try {
+      // 1) Una pasada: volumen + escenas.
+      const meter = new LoudnessMeter((SCAN_RATE * WINDOW_MS) / 1000)
+      await new Promise<void>((res, rej) => {
+        const child = spawn(tools.ffmpeg, scanArgs(real, info.hasAudio), { cwd: dir, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+        this.procs.set('moments', child)
+        if (low && child.pid) {
+          try {
+            setPriority(child.pid, osConstants.priority.PRIORITY_LOW)
+          } catch {
+            /* sin permiso: sigue normal */
+          }
+        }
+        let errTail = ''
+        child.stdout.on('data', (b: Buffer) => meter.push(b))
+        child.stderr.setEncoding('utf8').on('data', (c: string) => {
+          errTail = (errTail + c).slice(-3000)
+          const t = parseStatsTime(c)
+          if (t !== null) {
+            this.moments.progress = Math.min(0.9, (0.9 * t) / info.durationMs)
+            this.changed()
+          }
+        })
+        child.on('error', rej)
+        child.on('close', (code) => {
+          this.procs.delete('moments')
+          if (code === 0) res()
+          else rej(new AppError('EDITOR_RENDER_FAILED', `scan ${code}: ${errTail.slice(-800)}`))
+        })
+      })
+      meter.flush()
+      const scenes = existsSync(join(dir, SCENES_FILE)) ? parseSceneTimes(readFileSync(join(dir, SCENES_FILE), 'utf8')) : []
+      let moments = findMoments(meter.db, scenes, info.durationMs, { ...DEFAULT_MOMENT_OPTIONS, count: Math.max(1, Math.min(30, Math.round(o.count))) })
+      // 2) Miniaturas del pico.
+      this.setMoments({ phase: 'thumbs', progress: 0.9, moments })
+      for (const m of moments) {
+        if (this.momentsCanceled) break
+        await run(tools.ffmpeg, thumbArgs(real, m.peakMs, join(dir, `${m.id}.jpg`)), 30_000).catch(() => undefined)
+      }
+      // 3) Palabras clave (opcional): transcribe sólo los tramos candidatos.
+      if (o.keywords && moments.length && !this.momentsCanceled) {
+        await this.whisper.ensureDetected()
+        if (this.whisper.state().status !== 'ready') warnings.push('Palabras clave: instala primero los subtítulos automáticos (panel Subtítulos del editor).')
+        else if (this.whisper.state().job?.status === 'running') warnings.push('Palabras clave: hay una transcripción en curso; se omiten.')
+        else {
+          this.setMoments({ phase: 'keywords', warnings: [...warnings] })
+          const texts: Record<string, string> = {}
+          for (const [i, m] of moments.entries()) {
+            if (this.momentsCanceled) break
+            const wav = join(dir, `${m.id}.wav`)
+            // Sólo ±8 s alrededor del pico: más rápido, y Whisper pierde frases tras mucho rato sin voz.
+            const ks = Math.max(m.startMs, m.peakMs - 8000)
+            const ke = Math.min(m.endMs, m.peakMs + 8000)
+            try {
+              await run(tools.ffmpeg, windowAudioArgs(real, ks, ke - ks, wav), 60_000)
+              const r = await this.whisper.transcribe(wav, { model: 'small', language: '', durationSec: (ke - ks) / 1000, lowPriority: low })
+              texts[m.id] = r.words.map((w) => w.w).join(' ')
+            } catch (e) {
+              this.d.log.warn('momentos: transcripción', { e: String(e) })
+            } finally {
+              rmSync(wav, { force: true })
+            }
+            this.setMoments({ progress: 0.9 + (0.1 * (i + 1)) / moments.length })
+          }
+          moments = addKeywordScores(moments, texts, DEFAULT_KEYWORDS)
+        }
+      }
+      if (this.momentsCanceled) throw new AppError('WHISPER_CANCELED')
+      this.setMoments({ status: 'done', phase: null, progress: 1, moments, warnings })
+    } catch (e) {
+      const canceled = this.momentsCanceled
+      if (!canceled) this.d.log.error('Momentos: análisis falló', { e: String(e), detail: (e as AppError).detail })
+      this.setMoments({ status: canceled ? 'canceled' : 'error', phase: null, error: canceled ? null : 'No se pudo analizar la grabación. Revisa los registros.' })
+    }
+  }
+
+  /** Valida y arranca el análisis; resuelve en cuanto está en marcha (el resto sigue en segundo plano). */
+  async startMoments(file: string, o: MomentsOptions): Promise<void> {
+    const done = this.analyzeVod(file, o)
+    let onChange: (() => void) | null = null
+    try {
+      await Promise.race([
+        done,
+        new Promise<void>((r) => {
+          onChange = () => this.moments.status === 'running' && r()
+          this.on('change', onChange)
+        })
+      ])
+    } finally {
+      if (onChange) this.off('change', onChange)
+    }
+  }
+
+  cancelMoments(): void {
+    if (this.moments.status !== 'running') return
+    this.momentsCanceled = true
+    this.procs.get('moments')?.kill('SIGKILL')
+    this.whisper.cancel()
+  }
+
+  /** Recorta un momento a "Clips OBS/Momentos" y devuelve la ruta del clip (para abrirlo en el editor). */
+  async cutMoment(momentId: string, startMs?: number, endMs?: number): Promise<string> {
+    const m = this.moments.moments.find((x) => x.id === momentId)
+    const vod = this.vodPath
+    if (!m || !vod || !this.moments.vod) throw new AppError('EDITOR_NOT_FOUND', momentId)
+    if (this.moments.cutting) throw new AppError('EDITOR_BUSY', 'recortando')
+    const tools = this.requireFfmpeg()
+    const s = Math.max(0, Math.round(startMs ?? m.startMs))
+    const e = Math.min(this.moments.vod.durationMs, Math.round(endMs ?? m.endMs))
+    if (e - s < 1000 || e - s > 10 * 60_000) throw new AppError('INVALID_INPUT', 'duración del momento')
+    const outDir = join(this.d.clipsDir(), 'Momentos')
+    mkdirSync(outDir, { recursive: true })
+    const stem = basename(vod, extname(vod)).replace(/[^A-Za-z0-9 _().-]+/g, '_').slice(0, 60) || 'Grabación'
+    const hms = new Date(m.peakMs).toISOString().slice(11, 19).replace(/:/g, '-')
+    let out = join(outDir, `${stem} ${hms}.mp4`)
+    for (let n = 2; existsSync(out); n++) out = join(outDir, `${stem} ${hms} (${n}).mp4`)
+    if (!isInside(this.d.clipsDir(), out)) throw new AppError('EDITOR_MEDIA', out)
+    this.setMoments({ cutting: momentId })
+    try {
+      await this.spawnFfmpeg(`cut:${momentId}`, cutArgs(vod, s, e - s, tools.encoder, out), outDir, e - s, () => undefined)
+      return out
+    } catch (err) {
+      rmSync(out, { force: true })
+      this.d.log.error('Momentos: recorte falló', { e: String(err) })
+      throw new AppError('EDITOR_RENDER_FAILED', String(err))
+    } finally {
+      this.setMoments({ cutting: null })
+    }
   }
 
   // ------------------------------------------------------------------ render

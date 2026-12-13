@@ -243,3 +243,52 @@ export function transcribeAudioArgs(p: EditorProject, sourcePath: string, out: s
   const graph = segs.length === 1 ? `${parts[0]!.replace(/\[s0\]$/, '')}[a]` : `${parts.join(';')};${segs.map((_, i) => `[s${i}]`).join('')}concat=n=${segs.length}:v=0:a=1[a]`
   return ['-hide_banner', '-nostdin', '-y', '-i', sourcePath, '-filter_complex', graph, '-map', '[a]', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', '-progress', 'pipe:1', '-nostats', out]
 }
+
+// ------------------------------------------------------------------ momentos (grabaciones largas)
+
+export const SCENES_FILE = 'scenes.txt'
+/** Frecuencia del audio de análisis (sólo se mide el volumen). */
+export const SCAN_RATE = 8000
+
+/**
+ * Una sola pasada sobre la grabación: vídeo reducido (4 fps, 160 px) por `scdet` → tiempos de
+ * cambio de escena en scenes.txt (metadata=print); audio mono 8 kHz PCM s16 por stdout.
+ */
+export function scanArgs(vod: string, hasAudio: boolean): string[] {
+  return [
+    '-hide_banner',
+    '-nostdin',
+    '-i',
+    vod,
+    '-filter_complex',
+    `[0:v:0]fps=4,scale=160:-2,scdet=threshold=10,metadata=print:key=lavfi.scd.time:file=${SCENES_FILE}[v]`,
+    '-map',
+    '[v]',
+    '-f',
+    'null',
+    '-',
+    ...(hasAudio ? ['-map', '0:a:0', '-ac', '1', '-ar', String(SCAN_RATE), '-f', 's16le', 'pipe:1'] : [])
+  ]
+}
+
+/** Lee el tiempo procesado de las líneas de estado de ffmpeg ("time=00:01:02.33"). */
+export function parseStatsTime(chunk: string): number | null {
+  let last: number | null = null
+  for (const m of chunk.matchAll(/time=(\d+):(\d{2}):(\d{2}(?:\.\d+)?)/g)) last = (Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3])) * 1000
+  return last
+}
+
+/** Recorte con recodificación (preciso al fotograma: -ss antes de -i y transcodificando). */
+export function cutArgs(vod: string, startMs: number, durMs: number, encoder: VideoEncoder, out: string): string[] {
+  const venc = encoder === 'libx264' ? ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18'] : encoderArgs(encoder)
+  return ['-hide_banner', '-nostdin', '-y', '-ss', sec(startMs), '-i', vod, '-t', sec(durMs), '-map', '0:v:0', '-map', '0:a:0?', ...venc, '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', '-progress', 'pipe:1', '-nostats', out]
+}
+
+export function thumbArgs(vod: string, atMs: number, out: string): string[] {
+  return ['-hide_banner', '-nostdin', '-y', '-ss', sec(atMs), '-i', vod, '-frames:v', '1', '-vf', 'scale=320:-2', '-q:v', '4', out]
+}
+
+/** Audio de un tramo para buscar palabras clave (WAV 16 kHz mono para Whisper). */
+export function windowAudioArgs(vod: string, startMs: number, durMs: number, out: string): string[] {
+  return ['-hide_banner', '-nostdin', '-y', '-ss', sec(startMs), '-i', vod, '-t', sec(durMs), '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', out]
+}

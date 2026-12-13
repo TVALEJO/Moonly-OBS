@@ -82,6 +82,17 @@ Después puedes elegir un estilo (Clásico, Impacto, Karaoke, Neón, Cómic, Sim
 
 Sin GPU NVIDIA se usa la CPU con int8 y el modelo "small" (puede tardar más que la duración del clip). Como esta PC también se usa para jugar, activa **Transcribir con baja prioridad**; además, si hay un juego a pantalla completa, la app baja la prioridad sola.
 
+#### Momentos en una grabación larga
+
+En la pantalla *Editor*, tarjeta **Momentos en una grabación larga**: pulsa *Elegir grabación…* (un directo grabado o un VOD que ya tengas en disco). La app lo analiza en local y propone los mejores momentos con miniatura, hora y motivo:
+
+- **Picos de audio:** volumen cada 0,5 s comparado con el nivel habitual del minuto alrededor (gritos, risas, explosiones).
+- **Cambios de escena:** filtro `scdet` de ffmpeg; 3 o más cortes en 10 s cuentan como momento.
+- **Palabras clave (opcional, más lento):** transcribe ±8 s alrededor de cada candidato con faster-whisper y suma puntos por frases como "no puede ser", "qué locura", "increíble"… Requiere tener instalados los subtítulos.
+- **Velocidad del chat:** no disponible. La API pública de Kick sólo permite enviar mensajes y recibir eventos en vivo por webhooks (servidor público); no hay historial del chat de un VOD.
+
+*Crear clip* recorta el momento (20 s antes y 10 s después del pico) a `Clips OBS/Momentos` y lo abre en el editor. Con *Baja prioridad* (activada por defecto) el análisis no molesta mientras juegas. La app no descarga VODs de Kick: usa grabaciones que ya tengas.
+
 Los proyectos se guardan solos en la carpeta de datos de la app (`editor/projects`). La vista previa usa una copia ligera de 540p y la exportación usa siempre el vídeo original.
 
 ### Plugins
