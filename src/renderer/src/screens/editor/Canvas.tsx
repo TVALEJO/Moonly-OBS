@@ -3,7 +3,8 @@
  * buildRenderPlan, así que lo que ves es lo que se exporta.
  */
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
-import { cropOrigin, effectFrame } from '@shared/editor/effects'
+import { cropOrigin, effectFrame, filterFrame, vignetteFactor, type FilterFx } from '@shared/editor/effects'
+import { stickerBox, stickerFrame, type StickerItem } from '@shared/editor/stickers'
 import { composition, type Placement } from '@shared/editor/geometry'
 import { rectGuides, resizeRect, snapRectMove } from '@shared/editor/history'
 import { CANVAS, clamp, type EditorProject, type Layer, type Rect } from '@shared/editor/model'
@@ -146,8 +147,96 @@ function drawBlurredBackground(ctx: CanvasRenderingContext2D, video: HTMLVideoEl
   ctx.restore()
 }
 
+const scratch: HTMLCanvasElement[] = []
+function scratchCanvas(i: number, w: number, h: number): HTMLCanvasElement {
+  const c = (scratch[i] ??= document.createElement('canvas'))
+  if (c.width !== w || c.height !== h) {
+    c.width = w
+    c.height = h
+  }
+  return c
+}
+
+/**
+ * Glitch, viñeta y desenfoque sobre lo ya dibujado (el vídeo compuesto), como hace el render:
+ * gblur ≈ blur(sigma) del canvas; viñeta = cos⁴(ángulo·d/dmax) (degradado radial con esos valores);
+ * glitch = rojo desplazado a la izquierda y azul a la derecha (el ruido no se imita).
+ */
+function applyFilterFx(ctx: CanvasRenderingContext2D, f: FilterFx): void {
+  const c = ctx.canvas
+  const w = c.width
+  const h = c.height
+  const k = w / CANVAS.width
+  ctx.save()
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  if (f.blurSigma > 0) {
+    const tmp = scratchCanvas(0, w, h)
+    tmp.getContext('2d')!.drawImage(c, 0, 0)
+    ctx.filter = `blur(${f.blurSigma * k}px)`
+    ctx.drawImage(tmp, 0, 0)
+    ctx.filter = 'none'
+  }
+  if (f.glitchPx > 0) {
+    const tmp = scratchCanvas(0, w, h)
+    tmp.getContext('2d')!.drawImage(c, 0, 0)
+    const chan = (i: number, color: string) => {
+      const cc = scratchCanvas(i, w, h)
+      const x = cc.getContext('2d')!
+      x.globalCompositeOperation = 'copy'
+      x.drawImage(tmp, 0, 0)
+      x.globalCompositeOperation = 'multiply'
+      x.fillStyle = color
+      x.fillRect(0, 0, w, h)
+      return cc
+    }
+    const r = chan(1, '#ff0000')
+    const g = chan(2, '#00ff00')
+    const b = chan(3, '#0000ff')
+    ctx.fillStyle = '#000'
+    ctx.fillRect(0, 0, w, h)
+    ctx.globalCompositeOperation = 'lighter'
+    ctx.drawImage(r, -f.glitchPx * k, 0)
+    ctx.drawImage(g, 0, 0)
+    ctx.drawImage(b, f.glitchPx * k, 0)
+    ctx.globalCompositeOperation = 'source-over'
+  }
+  if (f.vignetteAngle > 0) {
+    const dmax = Math.hypot(w / 2, h / 2)
+    const grad = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, dmax)
+    for (let i = 0; i <= 20; i++) grad.addColorStop(i / 20, `rgba(0,0,0,${(1 - vignetteFactor(f.vignetteAngle, i / 20)).toFixed(4)})`)
+    ctx.fillStyle = grad
+    ctx.fillRect(0, 0, w, h)
+  }
+  ctx.restore()
+}
+
+/** Devuelve el elemento ya cargado (imagen o vídeo) de un sticker, o null. */
+export type StickerMedia = (it: StickerItem) => CanvasImageSource | null
+
+/** Memes y stickers: misma geometría que stickerChain/overlay del render (stickers.ts). */
+export function drawStickers(ctx: CanvasRenderingContext2D, p: EditorProject, tMs: number, media?: StickerMedia): void {
+  for (const it of p.tracks.stickers) {
+    const f = stickerFrame(it, tMs)
+    if (!f.visible || f.alpha <= 0 || f.k <= 0) continue
+    const el = media?.(it)
+    const b = stickerBox(it)
+    const w = Math.max(2, 2 * Math.trunc((b.w * f.k) / 2))
+    const h = Math.max(2, 2 * Math.trunc((b.h * f.k) / 2))
+    ctx.save()
+    ctx.globalAlpha = f.alpha
+    ctx.translate(f.cx, f.cy)
+    ctx.rotate((it.rotation * Math.PI) / 180)
+    if (el) ctx.drawImage(el, -w / 2, -h / 2, w, h)
+    else {
+      ctx.fillStyle = 'rgba(124,92,255,0.35)'
+      ctx.fillRect(-w / 2, -h / 2, w, h)
+    }
+    ctx.restore()
+  }
+}
+
 /** Dibuja un fotograma de la composición en un canvas de 1080×1920 × PREVIEW_SCALE. */
-export function drawComposition(ctx: CanvasRenderingContext2D, video: HTMLVideoElement | null, p: EditorProject, tMs: number, fontOk: boolean): void {
+export function drawComposition(ctx: CanvasRenderingContext2D, video: HTMLVideoElement | null, p: EditorProject, tMs: number, fontOk: boolean, media?: StickerMedia): void {
   const comp = composition(p)
   ctx.setTransform(PREVIEW_SCALE, 0, 0, PREVIEW_SCALE, 0, 0)
   ctx.fillStyle = comp.background.kind === 'color' ? comp.background.color : '#000'
@@ -165,7 +254,10 @@ export function drawComposition(ctx: CanvasRenderingContext2D, video: HTMLVideoE
     if (comp.background.kind === 'blur') drawBlurredBackground(ctx, video, comp.background.placement, kx, ky, comp.background.blur.previewPx * PREVIEW_SCALE * fx.zoom)
     for (const l of comp.layers) drawPlacement(ctx, video, l, kx, ky)
   }
+  const ff = filterFrame(p.tracks.effects, tMs)
+  if (ff.blurSigma || ff.glitchPx || ff.vignetteAngle) applyFilterFx(ctx, ff)
   ctx.setTransform(PREVIEW_SCALE, 0, 0, PREVIEW_SCALE, 0, 0)
+  drawStickers(ctx, p, tMs, media)
   drawCaptions(ctx, p, tMs)
   for (const t of comp.texts) {
     if (tMs < t.startMs || tMs >= t.endMs) continue
@@ -188,7 +280,72 @@ export function drawComposition(ctx: CanvasRenderingContext2D, video: HTMLVideoE
   }
 }
 
-type Sel = { kind: 'layer' | 'text'; id: string } | null
+type Sel = { kind: 'layer' | 'text' | 'sticker'; id: string } | null
+
+/**
+ * Imágenes y vídeos (WebM con alfa) de los stickers del proyecto. Los vídeos se sincronizan con la
+ * línea de tiempo: reproducen a la velocidad del sticker mientras avanza el tiempo y buscan si se
+ * desvían más de 0,15 s.
+ */
+class StickerMediaCache {
+  private els = new Map<string, HTMLImageElement | HTMLVideoElement>()
+  private lastT = -1
+  private lastWall = 0
+  constructor(private projectId: string) {}
+  private url(asset: string) {
+    return `oc-media://asset/${this.projectId}/${encodeURIComponent(asset)}`
+  }
+  frame(p: EditorProject, tMs: number): StickerMedia {
+    const now = performance.now()
+    const advancing = this.lastT >= 0 && tMs > this.lastT && tMs - this.lastT < 250 && now - this.lastWall < 250
+    this.lastT = tMs
+    this.lastWall = now
+    const used = new Set<string>()
+    for (const it of p.tracks.stickers) {
+      used.add(it.asset)
+      let el = this.els.get(it.asset)
+      if (!el) {
+        if (it.media === 'imagen') {
+          el = new Image()
+          el.src = this.url(it.asset)
+        } else {
+          const v = document.createElement('video')
+          v.src = this.url(it.asset)
+          v.muted = true
+          v.loop = true
+          v.playsInline = true
+          v.preload = 'auto'
+          el = v
+        }
+        this.els.set(it.asset, el)
+      }
+      if (el instanceof HTMLVideoElement) {
+        const inside = tMs >= it.startMs && tMs < it.startMs + it.durationMs
+        const len = (it.assetDurationMs || el.duration * 1000 || 1000) / 1000
+        const want = ((((tMs - it.startMs) / 1000) * it.speed) % len + len) % len
+        if (inside && advancing) {
+          el.playbackRate = it.speed
+          if (el.paused) void el.play().catch(() => undefined)
+          if (Math.abs(el.currentTime - want) > 0.15) el.currentTime = want
+        } else {
+          if (!el.paused) el.pause()
+          if (inside && Math.abs(el.currentTime - want) > 0.03) el.currentTime = want
+        }
+      }
+    }
+    for (const [k, el] of this.els) if (!used.has(k)) (el instanceof HTMLVideoElement && el.pause(), this.els.delete(k))
+    return (it) => {
+      const el = this.els.get(it.asset)
+      if (!el) return null
+      if (el instanceof HTMLImageElement) return el.complete && el.naturalWidth ? el : null
+      return el.readyState >= 2 ? el : null
+    }
+  }
+  dispose() {
+    for (const el of this.els.values()) if (el instanceof HTMLVideoElement) el.pause()
+    this.els.clear()
+  }
+}
 
 export function Preview(props: {
   project: EditorProject
@@ -212,15 +369,38 @@ export function Preview(props: {
   // Bucle de dibujo: siempre el último proyecto y el fotograma actual del vídeo.
   useEffect(() => {
     let raf = 0
+    const cache = new StickerMediaCache(latest.current.project.id)
     const loop = () => {
       const ctx = canvas.current?.getContext('2d')
       const l = latest.current
-      if (ctx) drawComposition(ctx, l.video, l.project, l.timeMs, l.fontOk)
+      if (ctx) drawComposition(ctx, l.video, l.project, l.timeMs, l.fontOk, cache.frame(l.project, l.timeMs))
       raf = requestAnimationFrame(loop)
     }
     raf = requestAnimationFrame(loop)
-    return () => cancelAnimationFrame(raf)
+    return () => (cancelAnimationFrame(raf), cache.dispose())
   }, [])
+
+  const dragSticker = (e: RPointerEvent, it: StickerItem, mode: 'move' | 'resize') => {
+    props.onSelect({ kind: 'sticker', id: it.id })
+    startDrag(
+      e,
+      (dx, dy) => {
+        const { width, height } = size()
+        const cur = latest.current.project
+        let patch: Partial<StickerItem>
+        if (mode === 'move') {
+          let x = clamp(it.x + dx / width, -0.2, 1.2)
+          let y = clamp(it.y + dy / height, -0.2, 1.2)
+          if (props.magnet && Math.abs(x - 0.5) < 0.015) x = 0.5
+          if (props.magnet && Math.abs(y - 0.5) < 0.01) y = 0.5
+          setGuides({ gx: x === 0.5 ? 0.5 : null, gy: y === 0.5 ? 0.5 : null })
+          patch = { x, y }
+        } else patch = { scale: clamp(it.scale + (2 * dx) / width, 0.05, 1.5) }
+        latest.current.onChange({ ...cur, tracks: { ...cur.tracks, stickers: cur.tracks.stickers.map((s) => (s.id === it.id ? { ...s, ...patch } : s)) } }, `sticker:${mode}:${it.id}`)
+      },
+      () => setGuides({ gx: null, gy: null })
+    )
+  }
 
   const size = () => box.current?.getBoundingClientRect() ?? { width: 1, height: 1 }
 
@@ -331,6 +511,23 @@ export function Preview(props: {
           <span>{t.text || ' '}</span>
         </div>
       ))}
+      {p.tracks.stickers
+        .filter((it) => props.timeMs >= it.startMs && props.timeMs < it.startMs + it.durationMs)
+        .map((it) => {
+          const b = stickerBox(it)
+          const on = props.selected?.kind === 'sticker' && props.selected.id === it.id
+          return (
+            <div
+              key={it.id}
+              className={`ed-sticker ${on ? 'ed-box-on' : ''}`}
+              style={{ left: pct(it.x), top: pct(it.y), width: pct(b.w / CANVAS.width), height: pct(b.h / CANVAS.height), transform: `translate(-50%, -50%) rotate(${it.rotation}deg)` }}
+              onPointerDown={(e) => dragSticker(e, it, 'move')}
+              title={it.lib?.name ?? 'Sticker'}
+            >
+              <span className="ed-handle" onPointerDown={(e) => dragSticker(e, it, 'resize')} />
+            </div>
+          )
+        })}
       {guides.gx !== null && <span className="ed-guide ed-guide-v" style={{ left: pct(guides.gx) }} />}
       {guides.gy !== null && <span className="ed-guide ed-guide-h" style={{ top: pct(guides.gy) }} />}
     </div>

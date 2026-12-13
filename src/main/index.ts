@@ -235,6 +235,7 @@ function registerIpc(c: CompanionCore): void {
       return null
     },
     editorBatchCancel: () => (c.editor.cancelBatch(), null),
+    editorAddLibraryAsset: (pid: unknown, aid: unknown) => c.editor.addLibraryAsset(str(pid, 'proyecto', 16), str(aid, 'recurso', 16)),
     // ---- Biblioteca de recursos (todo se valida aquí y en LibraryService)
     libraryList: (q: unknown) => {
       const o = (q && typeof q === 'object' ? q : {}) as Record<string, unknown>

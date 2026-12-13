@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { SerializedError } from '@shared/errors'
 import { initHistory, pushHistory, redo, undo, type History } from '@shared/editor/history'
-import { clamp, newId, sourceTimeAt, timelineDuration, type EditorProject, type LayoutTemplate, type TrackKind } from '@shared/editor/model'
+import { clamp, newId, sourceSpan, sourceTimeAt, speedOf, timelineDuration, type EditorProject, type LayoutTemplate, type TrackKind } from '@shared/editor/model'
 import { addEffect, addAudio, addText, applyTemplate, builtInTemplates, DEFAULT_CAMERA, removeItem, splitAt, updateItem } from '@shared/editor/templates'
 import type { AppState } from '@shared/state'
 import { Glyph } from '../../components/icons'
@@ -13,6 +13,8 @@ import { CaptionsPanel } from './CaptionsPanel'
 import { MomentsCard } from './MomentsCard'
 import { EffectsPanel } from './EffectsPanel'
 import { BatchCard } from './BatchCard'
+import { ASSET_DND, LibraryPanel, useLibraryInsert } from './LibraryPanel'
+import { ANIM_LABELS, STICKER_ANIMS, type StickerAnim, type StickerItem } from '@shared/editor/stickers'
 import { fmtTime, Timeline, type TimelineSel } from './Timeline'
 
 export function EditorScreen({ state, openClip, onOpened }: { state: AppState; openClip: string | null; onOpened: () => void }) {
@@ -206,9 +208,15 @@ function Workspace({ state, initial, onClose }: { state: AppState; initial: Edit
         audios.current.set(it.id, a)
       }
       const inside = on && t >= it.startMs && t < it.startMs + it.durationMs
-      a.volume = Math.min(1, it.volume)
+      const sp = speedOf(it)
+      const rel = t - it.startMs
+      let env = 1
+      if (it.fadeInMs && rel < it.fadeInMs) env = Math.max(0, rel / it.fadeInMs)
+      if (it.fadeOutMs && it.durationMs - rel < it.fadeOutMs) env = Math.min(env, Math.max(0, (it.durationMs - rel) / it.fadeOutMs))
+      a.volume = Math.min(1, it.volume * env)
+      if (a.playbackRate !== sp) a.playbackRate = sp
       if (inside) {
-        const want = (it.inMs + t - it.startMs) / 1000
+        const want = (it.inMs + rel * sp) / 1000
         if (a.paused) {
           a.currentTime = want
           void a.play().catch(() => undefined)
@@ -232,15 +240,31 @@ function Workspace({ state, initial, onClose }: { state: AppState; initial: Edit
     }
     let raf = 0
     let segIdx = Math.max(0, projRef.current.tracks.video.findIndex((s) => timeRef.current >= s.startMs && timeRef.current < s.startMs + s.durationMs))
-    const first = projRef.current.tracks.video[segIdx]!
-    video.currentTime = (first.inMs + Math.max(0, timeRef.current - first.startMs)) / 1000
-    void video.play().catch(() => setPlaying(false))
+    // Velocidad por segmento: playbackRate; congelado (velocidad 0): vídeo parado y reloj de pared.
+    let wall0 = 0
+    let t0 = 0
+    const enter = (i: number, fromMs: number) => {
+      const seg = projRef.current.tracks.video[i]!
+      const sp = speedOf(seg)
+      const off = Math.max(0, fromMs - seg.startMs)
+      video.currentTime = (seg.inMs + off * sp) / 1000
+      wall0 = performance.now()
+      t0 = seg.startMs + off
+      if (sp === 0) video.pause()
+      else {
+        video.playbackRate = sp
+        void video.play().catch(() => setPlaying(false))
+      }
+    }
+    enter(segIdx, timeRef.current)
     const loop = () => {
       const segs = projRef.current.tracks.video
       const seg = segs[segIdx]
       if (!seg) return setPlaying(false)
+      const sp = speedOf(seg)
       const srcMs = video.currentTime * 1000
-      if (srcMs >= seg.inMs + seg.durationMs - 20 || video.ended) {
+      const done = sp === 0 ? t0 + performance.now() - wall0 >= seg.startMs + seg.durationMs : srcMs >= seg.inMs + sourceSpan(seg) - 20 || video.ended
+      if (done) {
         const next = segs[segIdx + 1]
         if (!next) {
           setPlaying(false)
@@ -248,10 +272,10 @@ function Workspace({ state, initial, onClose }: { state: AppState; initial: Edit
           return
         }
         segIdx++
-        video.currentTime = next.inMs / 1000
+        enter(segIdx, next.startMs)
         setTimeMs(next.startMs)
       } else {
-        const t = seg.startMs + Math.max(0, srcMs - seg.inMs)
+        const t = sp === 0 ? t0 + performance.now() - wall0 : seg.startMs + Math.max(0, srcMs - seg.inMs) / sp
         setTimeMs(t)
         syncAudio(t, true)
       }
@@ -330,6 +354,25 @@ function Workspace({ state, initial, onClose }: { state: AppState; initial: Edit
   const render = useAction(window.companion.editorRender)
   const selText = tlSel?.track === 'elements' ? p.tracks.elements.find((t) => t.id === tlSel.id) : undefined
   const selAudio = tlSel && (tlSel.track === 'sfx' || tlSel.track === 'music') ? p.tracks[tlSel.track].find((a) => a.id === tlSel.id) : undefined
+  const selSticker = tlSel?.track === 'stickers' ? p.tracks.stickers.find((x) => x.id === tlSel.id) : undefined
+  const setSticker = (patch: Partial<StickerItem>, key?: string) => selSticker && change({ ...p, tracks: { ...p.tracks, stickers: p.tracks.stickers.map((x) => (x.id === selSticker.id ? { ...x, ...patch } : x)) } }, key ?? null)
+  const lib = useLibraryInsert({ state, latest: () => projRef.current, change, onInserted: (track, id) => (setTlSel({ track, id }), setLayerSel(null)) })
+  const pxRef = useRef(pxPerSec)
+  pxRef.current = pxPerSec
+  const dropAsset = (e: React.DragEvent, where: 'preview' | 'timeline') => {
+    const id = e.dataTransfer.getData(ASSET_DND)
+    if (!id) return
+    e.preventDefault()
+    if (where === 'preview') {
+      const c = (e.currentTarget as HTMLElement).querySelector('canvas')!.getBoundingClientRect()
+      void lib.insertById(id, timeRef.current, { x: clamp((e.clientX - c.left) / c.width, 0, 1), y: clamp((e.clientY - c.top) / c.height, 0, 1) })
+    } else {
+      const sc = (e.currentTarget as HTMLElement).querySelector('.ed-tl-scroll') as HTMLElement
+      const r = sc.getBoundingClientRect()
+      void lib.insertById(id, Math.max(0, ((e.clientX - r.left + sc.scrollLeft) / pxRef.current) * 1000))
+    }
+  }
+  const allowDrop = (e: React.DragEvent) => e.dataTransfer.types.includes(ASSET_DND) && e.preventDefault()
 
   return (
     <div className="ed">
@@ -373,9 +416,11 @@ function Workspace({ state, initial, onClose }: { state: AppState; initial: Edit
             <Toggle checked={lockAspect} onChange={setLockAspect} label="Mantener proporción" />
             <Toggle checked={safeZones} onChange={setSafeZones} label="Zonas seguras" />
           </div>
+          <LibraryPanel state={state} latest={() => projRef.current} timeMs={() => timeRef.current} change={change} lib={lib} />
+          {lib.dialog}
         </div>
 
-        <div className="ed-center">
+        <div className="ed-center" onDragOver={allowDrop} onDrop={(e) => dropAsset(e, 'preview')}>
           {proxy !== 'ready' && (
             <div className="ed-proxy-note">
               {proxy === 'error' ? 'No se pudo preparar la vista previa.' : (
@@ -393,10 +438,11 @@ function Workspace({ state, initial, onClose }: { state: AppState; initial: Edit
             magnet={magnet}
             safeZones={safeZones}
             lockAspect={lockAspect}
-            selected={layerSel ? { kind: 'layer', id: layerSel } : tlSel?.track === 'elements' ? { kind: 'text', id: tlSel.id } : null}
+            selected={layerSel ? { kind: 'layer', id: layerSel } : tlSel?.track === 'elements' ? { kind: 'text', id: tlSel.id } : tlSel?.track === 'stickers' ? { kind: 'sticker', id: tlSel.id } : null}
             onSelect={(s) => {
               setLayerSel(s?.kind === 'layer' ? s.id : null)
               if (s?.kind === 'text') setTlSel({ track: 'elements', id: s.id })
+              else if (s?.kind === 'sticker') setTlSel({ track: 'stickers', id: s.id })
               else if (s) setTlSel(null)
             }}
             onChange={change}
@@ -536,6 +582,78 @@ function Workspace({ state, initial, onClose }: { state: AppState; initial: Edit
                 <span>Volumen {Math.round(selAudio.volume * 100)}%</span>
                 <input type="range" className="range" min={0} max={2} step={0.05} value={selAudio.volume} onChange={(e) => change(updateItem(p, tlSel.track as 'sfx', selAudio.id, { volume: Number(e.target.value) }), `vol:${selAudio.id}`)} />
               </label>
+              <label className="ed-field">
+                <span>Fundido de entrada {((selAudio.fadeInMs ?? 0) / 1000).toFixed(1)} s</span>
+                <input type="range" className="range" min={0} max={Math.min(5000, selAudio.durationMs)} step={50} value={selAudio.fadeInMs ?? 0} onChange={(e) => change(updateItem(p, tlSel.track as 'sfx', selAudio.id, { fadeInMs: Number(e.target.value) }), `afi:${selAudio.id}`)} />
+              </label>
+              <label className="ed-field">
+                <span>Fundido de salida {((selAudio.fadeOutMs ?? 0) / 1000).toFixed(1)} s</span>
+                <input type="range" className="range" min={0} max={Math.min(5000, selAudio.durationMs)} step={50} value={selAudio.fadeOutMs ?? 0} onChange={(e) => change(updateItem(p, tlSel.track as 'sfx', selAudio.id, { fadeOutMs: Number(e.target.value) }), `afo:${selAudio.id}`)} />
+              </label>
+              {tlSel.track === 'sfx' && (
+                <label className="ed-field">
+                  <span>Velocidad {speedOf(selAudio).toFixed(2)}×</span>
+                  <input type="range" className="range" min={0.5} max={2} step={0.05} value={speedOf(selAudio)} onChange={(e) => change(updateItem(p, 'sfx', selAudio.id, { speed: Number(e.target.value) }), `asp:${selAudio.id}`)} />
+                </label>
+              )}
+              {selAudio.lib && <p className="muted small">{selAudio.lib.name}{selAudio.lib.attribution ? ` · ${selAudio.lib.attribution}` : ''}</p>}
+            </>
+          )}
+          {selSticker && (
+            <>
+              <div className="ed-panel-title">Meme o sticker</div>
+              <div className="ed-fields">
+                {selSticker.lib && <p className="muted small">{selSticker.lib.name}{selSticker.lib.attribution ? ` · ${selSticker.lib.attribution}` : ''}</p>}
+                <label className="ed-field">
+                  <span>Escala {Math.round(selSticker.scale * 100)}%</span>
+                  <input type="range" className="range" min={0.05} max={1.5} step={0.01} value={selSticker.scale} onChange={(e) => setSticker({ scale: Number(e.target.value) }, `ssc:${selSticker.id}`)} />
+                </label>
+                <label className="ed-field">
+                  <span>Rotación {Math.round(selSticker.rotation)}°</span>
+                  <input type="range" className="range" min={-180} max={180} step={1} value={selSticker.rotation} onChange={(e) => setSticker({ rotation: Number(e.target.value) }, `srot:${selSticker.id}`)} />
+                </label>
+                <label className="ed-field">
+                  <span>Opacidad {Math.round(selSticker.opacity * 100)}%</span>
+                  <input type="range" className="range" min={0} max={1} step={0.05} value={selSticker.opacity} onChange={(e) => setSticker({ opacity: Number(e.target.value) }, `sop:${selSticker.id}`)} />
+                </label>
+                <div className="row">
+                  <label className="ed-field grow">
+                    <span>Entrada</span>
+                    <select className="input" value={selSticker.animIn} onChange={(e) => setSticker({ animIn: e.target.value as StickerAnim })}>
+                      {STICKER_ANIMS.map((a) => (
+                        <option key={a} value={a}>
+                          {ANIM_LABELS[a]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="ed-field grow">
+                    <span>Salida</span>
+                    <select className="input" value={selSticker.animOut} onChange={(e) => setSticker({ animOut: e.target.value as StickerAnim })}>
+                      {STICKER_ANIMS.map((a) => (
+                        <option key={a} value={a}>
+                          {ANIM_LABELS[a]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                <label className="ed-field">
+                  <span>Fundido de entrada {(selSticker.fadeInMs / 1000).toFixed(1)} s</span>
+                  <input type="range" className="range" min={0} max={2000} step={50} value={selSticker.fadeInMs} onChange={(e) => setSticker({ fadeInMs: Number(e.target.value) }, `sfi:${selSticker.id}`)} />
+                </label>
+                <label className="ed-field">
+                  <span>Fundido de salida {(selSticker.fadeOutMs / 1000).toFixed(1)} s</span>
+                  <input type="range" className="range" min={0} max={2000} step={50} value={selSticker.fadeOutMs} onChange={(e) => setSticker({ fadeOutMs: Number(e.target.value) }, `sfo:${selSticker.id}`)} />
+                </label>
+                {selSticker.media === 'animacion' && (
+                  <label className="ed-field">
+                    <span>Velocidad {selSticker.speed.toFixed(2)}×</span>
+                    <input type="range" className="range" min={0.25} max={4} step={0.05} value={selSticker.speed} onChange={(e) => setSticker({ speed: Number(e.target.value) }, `ssp:${selSticker.id}`)} />
+                  </label>
+                )}
+                <p className="muted small">Arrastra en el vídeo para moverlo; la esquina cambia el tamaño. La duración se ajusta en la línea de tiempo.</p>
+              </div>
             </>
           )}
           <EffectsPanel state={state} project={p} latest={() => projRef.current} selectedEffect={tlSel?.track === 'effects' ? tlSel.id : null} change={change} />
@@ -557,6 +675,10 @@ function Workspace({ state, initial, onClose }: { state: AppState; initial: Edit
           <label className="ed-field">
             <span>Volumen {Math.round(p.sourceVolume * 100)}%</span>
             <input type="range" className="range" min={0} max={2} step={0.05} value={p.sourceVolume} onChange={(e) => change({ ...p, sourceVolume: Number(e.target.value) }, 'srcvol')} />
+          </label>
+          <label className="ed-field">
+            <span>Bajar el juego con los efectos de sonido {Math.round((p.sfxDucking ?? 0) * 100)}%</span>
+            <input type="range" className="range" min={0} max={1} step={0.05} value={p.sfxDucking ?? 0} onChange={(e) => change({ ...p, sfxDucking: Number(e.target.value) }, 'sfxduck')} />
           </label>
 
           <div className="ed-panel-title">Exportación</div>
@@ -631,9 +753,11 @@ function Workspace({ state, initial, onClose }: { state: AppState; initial: Edit
         </label>
       </div>
       <ErrorNote error={importAudio.error} onClose={importAudio.clearError} />
+      <div onDragOver={allowDrop} onDrop={(e) => dropAsset(e, 'timeline')}>
       <Timeline project={p} timeMs={timeMs} pxPerSec={pxPerSec} magnet={magnet} selected={tlSel} onSelect={(s) => (setTlSel(s), setLayerSel(null))} onSeek={seek} onChange={change} />
+      </div>
       <p className="muted small ed-keys">
-        Atajos: Espacio reproducir · S dividir · Supr eliminar · T texto · ←/→ mover 0,1 s (Mayús 1 s) · Cmd/Ctrl+Z deshacer · Mayús+Cmd/Ctrl+Z rehacer
+        Atajos: Espacio reproducir · S dividir · Supr eliminar · T texto · 1–9 favoritos · ←/→ mover 0,1 s (Mayús 1 s) · Cmd/Ctrl+Z deshacer · Mayús+Cmd/Ctrl+Z rehacer
       </p>
     </div>
   )

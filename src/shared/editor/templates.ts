@@ -2,12 +2,15 @@
 import type { CaptionItem } from './captions'
 import { EFFECT_DEFAULT_MS, type EffectItem, type EffectKind } from './effects'
 import { verticalRegion, type FaceSuggestion } from './reframe'
+import type { LibraryRef, StickerItem } from './stickers'
 import {
   CANVAS,
   clamp,
   newId,
   packVideo,
+  speedOf,
   timelineDuration,
+  type VideoItem,
   type AudioItem,
   type EditorProject,
   type Layer,
@@ -101,7 +104,7 @@ export function clampToTimeline(p: EditorProject): EditorProject {
     items
       .filter((i) => i.startMs < total - MIN_ITEM_MS / 2)
       .map((i) => ({ ...i, durationMs: Math.max(MIN_ITEM_MS, Math.min(i.durationMs, total - i.startMs)) }))
-  return { ...p, tracks: { ...p.tracks, elements: fit(p.tracks.elements), sfx: fit(p.tracks.sfx), effects: fit(p.tracks.effects), subtitles: fit(p.tracks.subtitles).map(fitWords), music: fit(p.tracks.music) } }
+  return { ...p, tracks: { ...p.tracks, elements: fit(p.tracks.elements), stickers: fit(p.tracks.stickers ?? []), sfx: fit(p.tracks.sfx), effects: fit(p.tracks.effects), subtitles: fit(p.tracks.subtitles).map(fitWords), music: fit(p.tracks.music) } }
 }
 
 /** Deja en un bloque de subtítulos sólo las palabras cuyo centro cae dentro, con tiempos recortados. */
@@ -122,7 +125,7 @@ export function splitAt(p: EditorProject, kind: TrackKind, itemId: string, atMs:
       if (local < MIN_ITEM_MS || it.durationMs - local < MIN_ITEM_MS) return [it]
       const a = { ...it, durationMs: local }
       const b: any = { ...it, id: newId(kind[0]), startMs: it.startMs + local, durationMs: it.durationMs - local }
-      if ('inMs' in it) b.inMs = (it as any).inMs + local
+      if ('inMs' in it) b.inMs = (it as any).inMs + Math.round(local * speedOf(it as any))
       return [a, b]
     })
   )
@@ -160,17 +163,19 @@ export function trimItem(p: EditorProject, kind: TrackKind, itemId: string, edge
       const it: any = { ...raw }
       const hasIn = typeof it.inMs === 'number'
       const limit = kind === 'video' ? p.source.durationMs : hasIn ? it.assetDurationMs : Infinity
+      // Con velocidad, 1 ms de línea de tiempo consume `sp` ms del archivo (0 = congelado: sin límite).
+      const sp = hasIn ? speedOf(it) : 1
       let d = Math.round(deltaMs)
       if (edge === 'start') {
         let lo = -Infinity
-        if (hasIn) lo = Math.max(lo, -it.inMs)
+        if (hasIn && sp > 0) lo = Math.max(lo, -it.inMs / sp)
         if (kind !== 'video') lo = Math.max(lo, -it.startMs)
         d = clamp(d, lo, it.durationMs - MIN_ITEM_MS)
         it.startMs += d
         it.durationMs -= d
-        if (hasIn) it.inMs += d
+        if (hasIn) it.inMs = Math.max(0, Math.round(it.inMs + d * sp))
       } else {
-        const maxDur = hasIn ? limit - it.inMs : Infinity
+        const maxDur = hasIn && sp > 0 ? (limit - it.inMs) / sp : Infinity
         it.durationMs = clamp(it.durationMs + d, MIN_ITEM_MS, maxDur)
       }
       return it
@@ -221,3 +226,152 @@ export function applyFaceSuggestion(p: EditorProject, s: FaceSuggestion): Editor
   }
   return p
 }
+
+// ------------------------------------------------------------------ fase 6: biblioteca, velocidad y combos
+
+/** Lo que devuelve el proceso principal al copiar un recurso de la biblioteca al proyecto. */
+export interface LibraryInsert {
+  asset: string
+  kind: 'sonido' | 'musica' | 'imagen' | 'animacion'
+  durationMs: number
+  width: number
+  height: number
+  lib: LibraryRef
+}
+
+/** Mueve `ms` todo lo que empieza en `fromMs` o después (menos el vídeo): edición "en cadena". */
+export function rippleShift(p: EditorProject, fromMs: number, ms: number): EditorProject {
+  if (!ms) return p
+  const sh = <T extends AnyItem>(items: T[]): T[] => items.map((i) => (i.startMs >= fromMs - 1 ? { ...i, startMs: i.startMs + ms } : i))
+  return {
+    ...p,
+    tracks: {
+      ...p.tracks,
+      elements: sh(p.tracks.elements),
+      stickers: sh(p.tracks.stickers),
+      sfx: sh(p.tracks.sfx),
+      effects: sh(p.tracks.effects),
+      music: p.tracks.music,
+      subtitles: sh(p.tracks.subtitles).map((c) => (c.startMs >= fromMs - 1 + ms ? { ...c, words: c.words.map((w) => ({ ...w, startMs: w.startMs + ms, endMs: w.endMs + ms })) } : c))
+    }
+  }
+}
+
+/** Inserta un recurso de la biblioteca en `atMs` (y, para stickers, en el punto x/y del lienzo). */
+export function addLibraryItem(p: EditorProject, ins: LibraryInsert, atMs: number, pos?: { x: number; y: number }): { project: EditorProject; track: 'sfx' | 'music' | 'stickers'; id: string } {
+  const total = timelineDuration(p)
+  if (ins.kind === 'sonido' || ins.kind === 'musica') {
+    const kind = ins.kind === 'musica' ? 'music' : 'sfx'
+    const r = addAudio(p, kind, ins.asset, ins.durationMs, atMs)
+    return { project: updateItem(r.project, kind, r.id, { lib: ins.lib }), track: kind, id: r.id }
+  }
+  const startMs = clamp(Math.round(atMs), 0, Math.max(0, total - MIN_ITEM_MS))
+  const dur = ins.kind === 'animacion' ? Math.max(MIN_ITEM_MS, Math.min(ins.durationMs || 2000, 6000)) : 2500
+  const aspect = ins.width > 0 && ins.height > 0 ? ins.height / ins.width : 1
+  const item: StickerItem = {
+    id: newId('k'),
+    startMs,
+    durationMs: Math.min(dur, total - startMs),
+    asset: ins.asset,
+    media: ins.kind,
+    assetDurationMs: ins.kind === 'animacion' ? ins.durationMs : 0,
+    aspect: clamp(aspect, 0.05, 20),
+    x: clamp(pos?.x ?? 0.5, 0, 1),
+    y: clamp(pos?.y ?? 0.42, 0, 1),
+    scale: aspect > 1.4 ? 0.3 : 0.45,
+    rotation: 0,
+    opacity: 1,
+    animIn: 'pop',
+    animOut: 'none',
+    fadeInMs: 0,
+    fadeOutMs: 150,
+    speed: 1,
+    lib: ins.lib
+  }
+  return { project: clampToTimeline({ ...p, tracks: { ...p.tracks, stickers: [...p.tracks.stickers, item] } }), track: 'stickers', id: item.id }
+}
+
+/** Divide el vídeo en `atMs` (si cae dentro de un segmento) y devuelve el índice del segmento que empieza ahí. */
+function cutVideoAt(p: EditorProject, atMs: number): { p: EditorProject; index: number } {
+  const seg = p.tracks.video.find((s) => atMs > s.startMs + MIN_ITEM_MS / 2 && atMs < s.startMs + s.durationMs - MIN_ITEM_MS / 2)
+  const next = seg ? splitAt(p, 'video', seg.id, atMs) : p
+  const index = next.tracks.video.findIndex((s) => Math.abs(s.startMs - atMs) < MIN_ITEM_MS / 2 + 1)
+  return { p: next, index: index < 0 ? next.tracks.video.findIndex((s) => s.startMs > atMs) : index }
+}
+
+/** Congela el fotograma de `atMs` durante `durMs` (el resto se desplaza a la derecha). */
+export function freezeFrame(p: EditorProject, atMs: number, durMs = 1000): { project: EditorProject; id: string } | null {
+  const st = p.tracks.video.find((s) => atMs >= s.startMs && atMs < s.startMs + s.durationMs)
+  if (!st) return null
+  const srcMs = Math.round(st.inMs + (atMs - st.startMs) * speedOf(st))
+  const cut = cutVideoAt(p, atMs)
+  const freeze: VideoItem = { id: newId('z'), startMs: atMs - 0.5, durationMs: Math.max(MIN_ITEM_MS, Math.round(durMs)), inMs: Math.min(srcMs, p.source.durationMs - 1), speed: 0 }
+  const shifted = rippleShift(cut.p, atMs, freeze.durationMs)
+  const video = packVideo([...shifted.tracks.video, freeze])
+  return { project: clampToTimeline({ ...shifted, tracks: { ...shifted.tracks, video } }), id: freeze.id }
+}
+
+/**
+ * Cámara lenta (un tramo) o speed ramp (varios tramos con velocidades distintas) desde `atMs`.
+ * `parts`: [ms del original, velocidad]. Lo que viene después se desplaza.
+ */
+export function speedSections(p: EditorProject, atMs: number, parts: [number, number][]): EditorProject {
+  let cur = p
+  let t = atMs
+  let shift = 0
+  for (const [srcMs, speed] of parts) {
+    const seg = cur.tracks.video.find((s) => t >= s.startMs && t < s.startMs + s.durationMs)
+    if (!seg || speedOf(seg) !== 1) break
+    const avail = seg.startMs + seg.durationMs - t
+    const piece = Math.min(srcMs, avail)
+    if (piece < MIN_ITEM_MS) break
+    const a = cutVideoAt(cur, t)
+    const b = cutVideoAt(a.p, t + piece)
+    const idx = b.p.tracks.video.findIndex((s) => Math.abs(s.startMs - t) < 1)
+    if (idx < 0) break
+    const target = b.p.tracks.video[idx]!
+    const newDur = Math.round(target.durationMs / speed)
+    const extra = newDur - target.durationMs
+    const after = rippleShift(b.p, target.startMs + target.durationMs, extra)
+    const video = packVideo(after.tracks.video.map((s) => (s.id === target.id ? { ...s, durationMs: newDur, speed } : s)))
+    cur = clampToTimeline({ ...after, tracks: { ...after.tracks, video } })
+    t += newDur
+    shift += extra
+  }
+  return cur
+}
+
+export const SLOWMO_PARTS: [number, number][] = [[1200, 0.5]]
+/** Rápido → lento → rápido (en tramos, editables después en la línea de tiempo). */
+export const RAMP_PARTS: [number, number][] = [
+  [500, 1.5],
+  [400, 0.6],
+  [600, 0.3],
+  [400, 0.6],
+  [500, 1.5]
+]
+
+export type ComboId = 'fail' | 'epico'
+export const COMBO_LABELS: Record<ComboId, string> = { fail: 'Fail', epico: 'Épico' }
+
+/**
+ * Combos de un clic (luego todo se puede editar o borrar):
+ *  - Fail: congelar fotograma + sonido de error + texto "FAIL";
+ *  - Épico: zoom de impacto + flash + bass drop.
+ * `sound` es el recurso ya copiado al proyecto (o null si no hay sonido en la biblioteca).
+ */
+export function applyCombo(p: EditorProject, combo: ComboId, atMs: number, sound: LibraryInsert | null): EditorProject {
+  let cur = p
+  if (combo === 'fail') {
+    const fz = freezeFrame(cur, atMs, 1200)
+    if (fz) cur = fz.project
+    const t = addText(cur, atMs, 'FAIL')
+    cur = updateItem(t.project, 'elements', t.id, { durationMs: 1200, y: 0.3, size: 0.09, color: '#ff3b3b' })
+  } else {
+    cur = addEffect(cur, 'zoom', atMs, 0.8).project
+    cur = addEffect(cur, 'flash', atMs, 0.7).project
+  }
+  if (sound) cur = addLibraryItem(cur, sound, atMs).project
+  return cur
+}
+

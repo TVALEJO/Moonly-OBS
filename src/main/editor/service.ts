@@ -16,6 +16,7 @@ import { batchTargets, presetById, type BatchState, type ExportPresetId } from '
 import { suggestFromFaces, type FaceSuggestion } from '../../shared/editor/reframe'
 import type { LibraryState } from '../../shared/library'
 import { LibraryService, type LibraryDeps } from '../library/library'
+import type { LibraryInsert } from '../../shared/editor/templates'
 import type { ScopedLogger } from '../logger'
 import { buildRenderPlan, cutArgs, FONT_FILE, parseProgress, parseStatsTime, proxyArgs, scanArgs, SCAN_RATE, SCENES_FILE, thumbArgs, transcribeAudioArgs, windowAudioArgs, type VideoEncoder } from './renderPlan'
 import { addKeywordScores, DEFAULT_KEYWORDS, DEFAULT_MOMENT_OPTIONS, findMoments, LoudnessMeter, parseSceneTimes, WINDOW_MS, type Moment } from '../../shared/editor/moments'
@@ -421,7 +422,7 @@ export class EditorService extends EventEmitter {
     const stored = this.readProject(p.id)
     p.source = stored.source
     p.createdAt = stored.createdAt
-    for (const a of [...p.tracks.sfx, ...p.tracks.music]) {
+    for (const a of [...p.tracks.sfx, ...p.tracks.music, ...p.tracks.stickers]) {
       if (!existsSync(join(this.assetsDir(p.id), a.asset))) throw new AppError('EDITOR_INVALID', `recurso ${a.asset}`)
     }
     p.updatedAt = Date.now()
@@ -503,6 +504,20 @@ export class EditorService extends EventEmitter {
     for (let n = 2; existsSync(join(dir, name)); n++) name = `${stem} (${n})${ext}`
     copyFileSync(file, join(dir, name))
     return { asset: name, durationMs: info.durationMs }
+  }
+
+  /** Copia un recurso de la biblioteca a la carpeta del proyecto (fase 6). */
+  addLibraryAsset(id: string, libraryId: string): LibraryInsert {
+    this.readProject(id)
+    const { asset, meta } = this.library.copyTo(libraryId, this.assetsDir(id))
+    return {
+      asset,
+      kind: meta.kind,
+      durationMs: meta.durationMs,
+      width: meta.width,
+      height: meta.height,
+      lib: { id: meta.id, name: meta.name, licenseStatus: meta.licenseStatus, ...(meta.attribution ? { attribution: meta.attribution } : {}) }
+    }
   }
 
   // ------------------------------------------------------------------ subtítulos

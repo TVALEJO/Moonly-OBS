@@ -5,6 +5,7 @@ import type { TranscribeResult } from '../main/editor/whisper'
 import type { EditorProject } from './editor/model'
 import type { ExportPresetId } from './editor/presets'
 import type { FaceSuggestion } from './editor/reframe'
+import type { LibraryInsert } from './editor/templates'
 import type { Asset, AssetPatch, ImportSummary, LibraryQuery, OnlineResult, WarnMode } from './library'
 import type { CloudProviderId, Goal, MicPreset, Platform, PresetSummary, Quality, SceneTemplateResult, TransitionChoice } from './features'
 import type {
@@ -125,6 +126,8 @@ export interface CompanionApi {
   editorVisionInstall(): Promise<IpcRes<null>>
   editorBatchExport(ids: string[], presets: ExportPresetId[]): Promise<IpcRes<null>>
   editorBatchCancel(): Promise<IpcRes<null>>
+  /** Copia un recurso de la biblioteca al proyecto y devuelve lo necesario para insertarlo. */
+  editorAddLibraryAsset(projectId: string, assetId: string): Promise<IpcRes<LibraryInsert>>
   // ---- Biblioteca de recursos
   libraryList(q: LibraryQuery): Promise<IpcRes<Asset[]>>
   libraryFavorites(): Promise<IpcRes<Asset[]>>

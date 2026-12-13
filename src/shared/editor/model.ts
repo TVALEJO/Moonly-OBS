@@ -6,6 +6,7 @@
 
 import { cleanWord, defaultCaptionStyle, validateCaptionStyle, type CaptionItem, type CaptionStyle } from './captions'
 import { validateEffect, type EffectItem } from './effects'
+import { validateLibraryRef, validateSticker, type LibraryRef, type StickerItem } from './stickers'
 
 export const PROJECT_VERSION = 1
 export const CANVAS = { width: 1080, height: 1920 } as const
@@ -52,7 +53,17 @@ export interface VideoItem {
   durationMs: number
   /** Punto de entrada en el vídeo original (ms). */
   inMs: number
+  /**
+   * Velocidad (fase 6): 1 normal, 0,25..1 cámara lenta, hasta 4 rápido; 0 = fotograma congelado
+   * (muestra el fotograma de inMs durante durationMs, sin sonido). Sin el campo, 1.
+   */
+  speed?: number
 }
+
+/** Velocidad de un segmento o audio (1 si no se indica). */
+export const speedOf = (it: { speed?: number }): number => (typeof it.speed === 'number' ? it.speed : 1)
+/** Milisegundos del archivo original que consume un segmento o audio. */
+export const sourceSpan = (it: { durationMs: number; speed?: number }): number => it.durationMs * speedOf(it)
 
 export interface TextItem {
   id: string
@@ -80,6 +91,12 @@ export interface AudioItem {
   assetDurationMs: number
   /** 0..2 (1 = sin cambio). */
   volume: number
+  /** Fundidos de entrada y salida (ms) y velocidad 0,5..2 (fase 6; sin los campos, 0/0/1). */
+  fadeInMs?: number
+  fadeOutMs?: number
+  speed?: number
+  /** Recurso de la biblioteca del que sale (para el aviso de derechos). */
+  lib?: LibraryRef
 }
 
 /** Antes de la fase 4 la pista de efectos sólo tenía tiempos; se conserva el nombre por compatibilidad. */
@@ -88,16 +105,19 @@ export type PlaceholderItem = EffectItem
 export interface Tracks {
   video: VideoItem[]
   elements: TextItem[]
+  /** Memes y stickers de la biblioteca (fase 6). */
+  stickers: StickerItem[]
   sfx: AudioItem[]
   effects: EffectItem[]
   subtitles: CaptionItem[]
   music: AudioItem[]
 }
 export type TrackKind = keyof Tracks
-export const TRACK_KINDS: TrackKind[] = ['video', 'elements', 'sfx', 'effects', 'subtitles', 'music']
+export const TRACK_KINDS: TrackKind[] = ['video', 'elements', 'stickers', 'sfx', 'effects', 'subtitles', 'music']
 export const TRACK_LABELS: Record<TrackKind, string> = {
   video: 'Vídeo',
   elements: 'Elementos',
+  stickers: 'Memes y stickers',
   sfx: 'Efectos de sonido',
   effects: 'Efectos',
   subtitles: 'Subtítulos',
@@ -136,6 +156,8 @@ export interface EditorProject {
    * Se hace al exportar con sidechaincompress; los proyectos antiguos toman 0,5.
    */
   musicDucking: number
+  /** Fase 6: cuánto baja el audio del clip mientras suenan los efectos de sonido (0..1; 0 = nada). */
+  sfxDucking?: number
 }
 
 export interface ProjectSummary {
@@ -173,7 +195,7 @@ export function newId(prefix = 'i'): string {
 
 export function sourceTimeAt(p: Pick<EditorProject, 'tracks'>, tMs: number): { segment: VideoItem; sourceMs: number } | null {
   for (const s of p.tracks.video) {
-    if (tMs >= s.startMs && tMs < s.startMs + s.durationMs) return { segment: s, sourceMs: s.inMs + (tMs - s.startMs) }
+    if (tMs >= s.startMs && tMs < s.startMs + s.durationMs) return { segment: s, sourceMs: s.inMs + (tMs - s.startMs) * speedOf(s) }
   }
   return null
 }
@@ -265,7 +287,13 @@ function audioItems(v: unknown, what: string): AudioItem[] {
     const o = obj(x, what)
     const asset = str(o.asset, 'recurso', 120)
     if (!ASSET_RE.test(asset) || asset.startsWith('.')) throw new ProjectError('recurso no válido')
-    return { ...timed(o, what), asset, inMs: int(o.inMs, what, 0, MAX_MS), assetDurationMs: int(o.assetDurationMs, what, 1, MAX_MS), volume: num(o.volume, 'volumen', 0, 2) }
+    const a: AudioItem = { ...timed(o, what), asset, inMs: int(o.inMs, what, 0, MAX_MS), assetDurationMs: int(o.assetDurationMs, what, 1, MAX_MS), volume: num(o.volume, 'volumen', 0, 2) }
+    if (o.fadeInMs !== undefined) a.fadeInMs = int(o.fadeInMs, 'fundido', 0, 10_000)
+    if (o.fadeOutMs !== undefined) a.fadeOutMs = int(o.fadeOutMs, 'fundido', 0, 10_000)
+    if (o.speed !== undefined && o.speed !== 1) a.speed = num(o.speed, 'velocidad', 0.5, 2)
+    const lib = validateLibraryRef(o.lib)
+    if (lib) a.lib = lib
+    return a
   })
 }
 
@@ -289,8 +317,13 @@ export function validateProject(v: unknown): EditorProject {
   const t = obj(o.tracks, 'pistas')
   const video = arr(t.video, 'vídeo', 500).map((x) => {
     const it = obj(x, 'segmento')
-    const seg = { ...timed(it, 'segmento'), inMs: int(it.inMs, 'segmento', 0, MAX_MS) }
-    if (seg.inMs + seg.durationMs > source.durationMs + 1) throw new ProjectError('segmento fuera del clip')
+    const seg: VideoItem = { ...timed(it, 'segmento'), inMs: int(it.inMs, 'segmento', 0, MAX_MS) }
+    if (it.speed !== undefined && it.speed !== 1) {
+      const sp = num(it.speed, 'velocidad', 0, 4)
+      if (sp !== 0 && sp < 0.25) throw new ProjectError('velocidad fuera de rango')
+      seg.speed = sp
+    }
+    if (seg.inMs + Math.max(1, sourceSpan(seg)) > source.durationMs + 2) throw new ProjectError('segmento fuera del clip')
     return seg
   })
   if (!video.length) throw new ProjectError('la pista de vídeo está vacía')
@@ -341,6 +374,18 @@ export function validateProject(v: unknown): EditorProject {
     tracks: {
       video: packVideo(video),
       elements,
+      stickers: arr(t.stickers ?? [], 'stickers', 200).map((x) => {
+        const it = obj(x, 'sticker')
+        try {
+          return { ...timed(it, 'sticker'), ...validateSticker(it, (a) => {
+            const s = str(a, 'recurso', 120)
+            if (!ASSET_RE.test(s) || s.startsWith('.')) throw new ProjectError('recurso no válido')
+            return s
+          }) }
+        } catch (e) {
+          throw e instanceof ProjectError ? e : new ProjectError('sticker no válido')
+        }
+      }),
       sfx: audioItems(t.sfx, 'efectos de sonido'),
       effects,
       subtitles,
@@ -349,7 +394,8 @@ export function validateProject(v: unknown): EditorProject {
     sourceVolume: num(o.sourceVolume, 'volumen', 0, 2),
     templateId: o.templateId == null ? null : str(o.templateId, 'plantilla', 60),
     captions: validateCaptionStyle(o.captions),
-    musicDucking: o.musicDucking == null ? 0.5 : num(o.musicDucking, 'ducking', 0, 1)
+    musicDucking: o.musicDucking == null ? 0.5 : num(o.musicDucking, 'ducking', 0, 1),
+    ...(o.sfxDucking != null && o.sfxDucking !== 0 ? { sfxDucking: num(o.sfxDucking, 'ducking', 0, 1) } : {})
   }
   return p
 }
@@ -378,7 +424,7 @@ export function createProject(id: string, name: string, source: SourceInfo, now 
     regions: { gameplay: { x: 0, y: 0, w: 1, h: 1 }, camera: null },
     background: { kind: 'blur', color: '#0d0708', blur: 0.6 },
     layers: [],
-    tracks: { video: [{ id: newId('v'), startMs: 0, durationMs: source.durationMs, inMs: 0 }], elements: [], sfx: [], effects: [], subtitles: [], music: [] },
+    tracks: { video: [{ id: newId('v'), startMs: 0, durationMs: source.durationMs, inMs: 0 }], elements: [], stickers: [], sfx: [], effects: [], subtitles: [], music: [] },
     sourceVolume: 1,
     templateId: null,
     captions: defaultCaptionStyle(),

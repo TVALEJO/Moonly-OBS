@@ -77,6 +77,7 @@ const api: CompanionApi = {
   editorVisionInstall: () => call('editorVisionInstall'),
   editorBatchExport: (ids, presets) => call('editorBatchExport', ids, presets),
   editorBatchCancel: () => call('editorBatchCancel'),
+  editorAddLibraryAsset: (p, a) => call('editorAddLibraryAsset', p, a),
   libraryList: (q) => call('libraryList', q),
   libraryFavorites: () => call('libraryFavorites'),
   libraryImportPaths: (p) => call('libraryImportPaths', p),

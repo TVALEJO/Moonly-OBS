@@ -12,10 +12,10 @@
  */
 import { CANVAS, clamp } from './model'
 
-export type EffectKind = 'zoom' | 'flash' | 'shake'
-export const EFFECT_KINDS: EffectKind[] = ['zoom', 'flash', 'shake']
-export const EFFECT_LABELS: Record<EffectKind, string> = { zoom: 'Zoom de impacto', flash: 'Flash', shake: 'Vibración' }
-export const EFFECT_DEFAULT_MS: Record<EffectKind, number> = { zoom: 900, flash: 350, shake: 600 }
+export type EffectKind = 'zoom' | 'flash' | 'shake' | 'glitch' | 'vignette' | 'blur'
+export const EFFECT_KINDS: EffectKind[] = ['zoom', 'flash', 'shake', 'glitch', 'vignette', 'blur']
+export const EFFECT_LABELS: Record<EffectKind, string> = { zoom: 'Zoom de impacto', flash: 'Flash', shake: 'Vibración', glitch: 'Glitch', vignette: 'Viñeta', blur: 'Desenfoque' }
+export const EFFECT_DEFAULT_MS: Record<EffectKind, number> = { zoom: 900, flash: 350, shake: 600, glitch: 500, vignette: 2000, blur: 1200 }
 
 export interface EffectItem {
   id: string
@@ -83,7 +83,7 @@ export function effectFrame(effects: EffectItem[], tMs: number): EffectFrame {
       zoom += (2 * SHAKE_MAX_PX * e.intensity * env) / CANVAS.width
       dx += a * Math.sin(2 * Math.PI * SHAKE_HZ_X * (t - s))
       dy += a * Math.sin(2 * Math.PI * SHAKE_HZ_Y * (t - s) + 1)
-    } else if (t >= s && tMs < e.startMs + e.durationMs) {
+    } else if (e.kind === 'flash' && t >= s && tMs < e.startMs + e.durationMs) {
       flash = Math.max(flash, e.intensity * clamp(1 - (t - s) / (e.durationMs / 1000), 0, 1))
     }
   }
@@ -126,3 +126,60 @@ export function validateEffect(it: Record<string, unknown>): Pick<EffectItem, 'k
   const i = typeof it.intensity === 'number' && Number.isFinite(it.intensity) ? clamp(it.intensity, 0.05, 1) : 0.6
   return { kind, intensity: i }
 }
+
+// ------------------------------------------------------------------ fase 6: glitch, viñeta y desenfoque
+
+/**
+ * Efectos "de filtro": se aplican con intensidad fija mientras dura el efecto (opción `enable` de
+ * ffmpeg, que estos filtros admiten: ver `ffmpeg -filters`, columna T).
+ *  - glitch: `rgbashift` (rojo a la izquierda, azul a la derecha) + `noise` temporal;
+ *  - viñeta: `vignette` (factor cos⁴(ángulo·d/dmax), d = distancia al centro);
+ *  - desenfoque: `gblur` (sigma en px del lienzo; el canvas usa blur(sigma px), también gaussiano).
+ */
+export const GLITCH_MAX_PX = 24
+export const BLUR_MAX_SIGMA = 24
+export const VIGNETTE_MAX_ANGLE = Math.PI / 2
+
+export const glitchPx = (e: EffectItem) => Math.max(2, Math.round(GLITCH_MAX_PX * e.intensity))
+export const blurSigma = (e: EffectItem) => r6(2 + (BLUR_MAX_SIGMA - 2) * e.intensity)
+export const vignetteAngle = (e: EffectItem) => r6(0.2 + (VIGNETTE_MAX_ANGLE - 0.2) * e.intensity)
+
+/** Factor de la viñeta (multiplica el color) a una distancia normalizada dn = d/dmax. */
+export function vignetteFactor(angle: number, dn: number): number {
+  if (dn > 1) return 0
+  const c = Math.cos(angle * dn)
+  return c * c * c * c
+}
+
+export interface FilterFx {
+  glitchPx: number
+  blurSigma: number
+  vignetteAngle: number
+}
+
+/** Filtros activos en tMs (vista previa). Si se solapan dos del mismo tipo, manda el más intenso. */
+export function filterFrame(effects: EffectItem[], tMs: number): FilterFx {
+  const f: FilterFx = { glitchPx: 0, blurSigma: 0, vignetteAngle: 0 }
+  for (const e of effects) {
+    if (tMs < e.startMs || tMs > e.startMs + e.durationMs) continue
+    if (e.kind === 'glitch') f.glitchPx = Math.max(f.glitchPx, glitchPx(e))
+    else if (e.kind === 'blur') f.blurSigma = Math.max(f.blurSigma, blurSigma(e))
+    else if (e.kind === 'vignette') f.vignetteAngle = Math.max(f.vignetteAngle, vignetteAngle(e))
+  }
+  return f
+}
+
+/** Cadena de filtros de ffmpeg para glitch/viñeta/desenfoque (o '' si no hay). */
+export function filterChain(effects: EffectItem[]): string {
+  const out: string[] = []
+  for (const e of effects) {
+    const en = `enable='between(t,${r6(e.startMs / 1000)},${r6((e.startMs + e.durationMs) / 1000)})'`
+    if (e.kind === 'glitch') {
+      const px = glitchPx(e)
+      out.push(`rgbashift=rh=-${px}:bh=${px}:edge=smear:${en}`, `noise=alls=${Math.round(10 + 30 * e.intensity)}:allf=t:${en}`)
+    } else if (e.kind === 'blur') out.push(`gblur=sigma=${blurSigma(e)}:${en}`)
+    else if (e.kind === 'vignette') out.push(`vignette=angle=${vignetteAngle(e)}:${en}`)
+  }
+  return out.join(',')
+}
+

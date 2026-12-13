@@ -118,6 +118,18 @@ Sección *Memes y sonidos*: suelta archivos, carpetas o packs ZIP (o usa *Archiv
   - Tenor no está: Google cerró su API a terceros el 30/06/2026.
 - **Licencias:** cada recurso tiene un estado (verde *Libre*, amarillo *Atribución* con su texto, naranja *Derechos sin verificar*), editable con notas. La app no bloquea nada por copyright: la primera vez que importas material sin licencia declarada aparece un aviso que hay que aceptar (se guarda la fecha y la versión del texto).
 
+#### Memes y sonidos en el editor
+
+Panel *Memes y sonidos* a la izquierda del editor: clic para insertar en el cabezal, arrastrar al vídeo (se coloca donde lo sueltas) o a la línea de tiempo, y teclas **1–9** para los 9 favoritos, también mientras se reproduce. Todo queda como capas normales:
+
+- **Memes y stickers** (pista propia): posición, escala, rotación, opacidad, duración, fundidos y velocidad (GIF/vídeo). Animaciones de entrada y salida: *Pop*, *Deslizar*, *Vibrar* y *Rebote*. La vista previa y el render usan las mismas fórmulas (`stickers.ts`).
+- **Sonidos:** volumen, fundido de entrada y salida y velocidad (0,5–2×, sin cambiar el tono). *Bajar el juego con los efectos de sonido* aplica ducking con `sidechaincompress`. La mezcla termina en un limitador (`alimiter`) para que nunca sature.
+- **Efectos rápidos:** zoom de impacto, flash, vibración, glitch, viñeta, desenfoque, congelar fotograma, cámara lenta y speed ramp.
+- **Combos de un clic:** *Fail* (congela 1,2 s + sonido de error + texto "FAIL") y *Épico* (zoom + flash + bass drop). Luego se edita o borra cada pieza.
+- Los recursos con *derechos sin verificar* piden el aviso de riesgo antes de insertarse (si no se ha aceptado ya).
+
+Limitaciones: los emojis no se dibujan en los textos (usa stickers de imagen); los textos tienen un único estilo (color, tamaño y contorno); el ducking por efectos de sonido no se oye en la vista previa, sólo en el MP4.
+
 ### Plugins
 
 El catálogo (`resources/plugins-catalog.json`) se genera con `node scripts/update-catalog.mjs`, que consulta las releases de GitHub y guarda versión, URL y sha256. Solo se descargan archivos de GitHub y se comprueba el sha256 antes de instalar. En Mac se quita la cuarentena de Gatekeeper al plugin instalado. Antes de instalar o actualizar se guarda la versión anterior para poder deshacer. **Cierra OBS** antes de instalar plugins.

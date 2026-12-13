@@ -34,12 +34,13 @@ export function EffectsPanel(props: {
         <>
           <div className="ed-panel-title">Efecto</div>
           <div className="ed-fields">
-            <Segmented
-              value={sel.kind}
-              options={EFFECT_KINDS.map((k) => ({ value: k, label: EFFECT_LABELS[k] }))}
-              label="Tipo de efecto"
-              onChange={(kind: EffectKind) => change(updateItem(p, 'effects', sel.id, { kind }))}
-            />
+            <select className="input" aria-label="Tipo de efecto" value={sel.kind} onChange={(e) => change(updateItem(p, 'effects', sel.id, { kind: e.target.value as EffectKind }))}>
+              {EFFECT_KINDS.map((k) => (
+                <option key={k} value={k}>
+                  {EFFECT_LABELS[k]}
+                </option>
+              ))}
+            </select>
             <label className="ed-field">
               <span>Intensidad {Math.round(sel.intensity * 100)}%</span>
               <input type="range" className="range" min={0.05} max={1} step={0.05} value={sel.intensity} onChange={(e) => change(updateItem(p, 'effects', sel.id, { intensity: Number(e.target.value) }), `fxi:${sel.id}`)} />

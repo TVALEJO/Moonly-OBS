@@ -13,6 +13,7 @@
 - [x] **Editor, Fase 3:** momentos automáticos en grabaciones largas (picos de audio, cambios de escena, palabras clave; chat no disponible en Kick).
 - [x] **Editor, Fase 4:** detección de cámara con OpenCV, efectos (zoom, flash, vibración), ducking de la música, exportación por lotes con presets.
 - [x] **Mejora 2, Fase 5:** biblioteca unificada de memes y sonidos (SQLite, importación con validación, loudnorm, WebM con alfa, packs, enlace con anti-SSRF, Freesound/GIPHY opcionales).
+- [x] **Mejora 2, Fase 6:** memes y sonidos en el editor (panel, teclas 1–9, stickers animados, fundidos, velocidad, congelar, cámara lenta, speed ramp, glitch/viñeta/desenfoque, combos Fail/Épico, limitador y ducking por efectos).
 
 ## Verificado en este entorno
 
@@ -118,3 +119,11 @@
 - La normalización cambia el archivo guardado en la biblioteca (el original no se toca, pero tampoco se guarda).
 - Las fuentes en línea sólo aparecen si la app se arranca con la variable de entorno.
 
+
+## Mejora 2, Fase 6: memes y sonidos en el editor
+
+**Verificado:** criterio de aceptación con ffmpeg real (un meme y un sonido sobre un clip: la posición del sticker en el MP4 coincide con la de la vista previa al píxel ±2 en varios instantes de la animación, el audio pasa por el limitador y el pico queda bajo −0,3 dBFS); WebM con transparencia girado y semitransparente; congelar + cámara lenta (duración y fotogramas idénticos); viñeta frente a la fórmula de la vista previa; expresiones de animación evaluadas en JS contra la vista previa. En la app (CDP): panel, insertar sticker y sonido, efectos rápidos, combos, inspector del sticker.
+
+**Sin verificar:** arrastrar desde el panel con el ratón real (probado por código, el soltar usa `dataTransfer`); Windows.
+
+**Limitaciones:** emojis en textos no (usa stickers); un estilo de texto; el ducking por efectos sólo se oye al exportar; el glitch de la vista previa no imita el ruido.

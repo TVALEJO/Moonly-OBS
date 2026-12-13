@@ -8,9 +8,10 @@
  * que escapar rutas de Windows ni de usuarios con caracteres raros.
  */
 import { buildAss, escapeFilterValue } from '../../shared/editor/captions'
-import { effectExprs } from '../../shared/editor/effects'
+import { effectExprs, filterChain } from '../../shared/editor/effects'
+import { stickerBox, stickerExprs, type StickerItem } from '../../shared/editor/stickers'
 import { BLUR_DOWNSCALE, composition, type Placement } from '../../shared/editor/geometry'
-import { CANVAS, timelineDuration, type AudioItem, type EditorProject } from '../../shared/editor/model'
+import { CANVAS, speedOf, timelineDuration, type AudioItem, type EditorProject, type VideoItem } from '../../shared/editor/model'
 
 export type VideoEncoder = 'libx264' | 'h264_videotoolbox' | 'h264_mf'
 
@@ -81,8 +82,8 @@ export function buildRenderPlan(p: EditorProject, inp: RenderInputs): RenderPlan
 
   // 1) Segmentos del vídeo original, en orden, y concatenación.
   segs.forEach((s, i) => {
-    g.push(`[0:v]trim=start=${sec(s.inMs)}:duration=${sec(s.durationMs)},setpts=PTS-STARTPTS,fps=${fps},format=yuv420p[sv${i}]`)
-    if (p.source.hasAudio) g.push(`[0:a]atrim=start=${sec(s.inMs)}:duration=${sec(s.durationMs)},asetpts=PTS-STARTPTS,aformat=sample_rates=48000:channel_layouts=stereo[sa${i}]`)
+    g.push(`${segmentVideo(s, fps, p.source.durationMs)}[sv${i}]`)
+    if (p.source.hasAudio) g.push(`${segmentAudio(s, 'sample_rates=48000:channel_layouts=stereo')}[sa${i}]`)
   })
   if (segs.length === 1) {
     g.push('[sv0]null[vcat]')
@@ -124,6 +125,29 @@ export function buildRenderPlan(p: EditorProject, inp: RenderInputs): RenderPlan
     g.push(`[${cur}]zoompan=z='${fx.zoom}':x=${org('iw', fx.dx)}:y=${org('ih', fx.dy)}:d=1:s=${CANVAS.width}x${CANVAS.height}:fps=${fps},setsar=1[fx]`)
     cur = 'fx'
   }
+  // 2c) Glitch, viñeta y desenfoque (fase 6), también sólo al vídeo.
+  const chain = filterChain(p.tracks.effects)
+  if (chain) {
+    g.push(`[${cur}]${chain}[ffx]`)
+    cur = 'ffx'
+  }
+
+  // 2d) Memes y stickers (fase 6): entradas después de los audios.
+  const audioItems: AudioItem[] = [...p.tracks.sfx, ...p.tracks.music]
+  const stickerArgs: string[] = []
+  p.tracks.stickers.forEach((st, k) => {
+    const idx = 1 + audioItems.length + k
+    stickerArgs.push(...stickerInputArgs(st, fps, inp.assetPath(st.asset)))
+    const { chain: sc, size } = stickerChain(st, fps)
+    g.push(`[${idx}:v]${sc}[st${k}]`)
+    const e = stickerExprs(st, 't')
+    const cx = Math.round(st.x * CANVAS.width)
+    const cy = Math.round(st.y * CANVAS.height)
+    g.push(
+      `[${cur}][st${k}]overlay=x='${cx}+(${e.dx})-${size / 2}':y='${cy}+(${e.dy})-${size / 2}':eval=frame:eof_action=pass:enable='between(t,${sec(st.startMs)},${sec(st.startMs + st.durationMs)})'[so${k}]`
+    )
+    cur = `so${k}`
+  })
 
   // 3) Subtítulos con libass (debajo de los textos, que suelen ser títulos).
   const files: RenderPlan['files'] = []
@@ -163,29 +187,37 @@ export function buildRenderPlan(p: EditorProject, inp: RenderInputs): RenderPlan
   // 5) Audio: original (con volumen) + efectos de sonido + música.
   if (p.source.hasAudio) g.push(`[acat]volume=${p.sourceVolume.toFixed(3)}[asrc]`)
   else g.push(`anullsrc=r=48000:cl=stereo,atrim=duration=${T}[asrc]`)
-  const items: AudioItem[] = [...p.tracks.sfx, ...p.tracks.music]
+  const items = audioItems
   const inputArgs: string[] = []
   items.forEach((a, i) => {
     inputArgs.push('-i', inp.assetPath(a.asset))
-    g.push(
-      `[${i + 1}:a]atrim=start=${sec(a.inMs)}:duration=${sec(a.durationMs)},asetpts=PTS-STARTPTS,aformat=sample_rates=48000:channel_layouts=stereo,` +
-        `volume=${a.volume.toFixed(3)},adelay=delays=${Math.round(a.startMs)}:all=1[a${i}]`
-    )
+    g.push(`[${i + 1}:a]${audioItemChain(a)}[a${i}]`)
   })
-  // Ducking: la música (mezclada) se comprime con el audio del clip como señal de control.
   const nSfx = p.tracks.sfx.length
   const nMus = p.tracks.music.length
-  const mixIn = ['[asrc]', ...p.tracks.sfx.map((_, i) => `[a${i}]`)]
+  const sfxPads = p.tracks.sfx.map((_, i) => `[a${i}]`)
+  let src = '[asrc]'
+  // Ducking del juego (fase 6): el audio del clip baja mientras suenan los efectos de sonido.
+  if (nSfx && (p.sfxDucking ?? 0) > 0 && p.source.hasAudio) {
+    g.push(nSfx > 1 ? `${sfxPads.join('')}amix=inputs=${nSfx}:duration=longest:normalize=0[sfxm]` : `${sfxPads[0]}anull[sfxm]`)
+    g.push('[sfxm]asplit=2[sfxa][sfxc]')
+    g.push(`[asrc][sfxc]${duckFilter(p.sfxDucking!)}[asrcd]`)
+    src = '[asrcd]'
+    sfxPads.splice(0, sfxPads.length, '[sfxa]')
+  }
+  // Ducking de la música: la música (mezclada) se comprime con el audio del clip como señal de control.
+  const mixIn = [src, ...sfxPads]
   if (nMus && p.musicDucking > 0 && p.source.hasAudio) {
     const m = p.tracks.music.map((_, j) => `[a${nSfx + j}]`).join('')
     g.push(nMus > 1 ? `${m}amix=inputs=${nMus}:duration=longest:normalize=0[mus]` : `${m}anull[mus]`)
-    g.push('[asrc]asplit=2[asrcm][asc]')
+    g.push(`${src}asplit=2[asrcm][asc]`)
     mixIn[0] = '[asrcm]'
     g.push(`[mus][asc]${duckFilter(p.musicDucking)}[musd]`)
     mixIn.push('[musd]')
   } else mixIn.push(...p.tracks.music.map((_, j) => `[a${nSfx + j}]`))
-  if (items.length) g.push(`${mixIn.join('')}amix=inputs=${mixIn.length}:duration=first:normalize=0[aout]`)
-  else g.push('[asrc]anull[aout]')
+  // Limitador al final: la suma nunca satura (-0,4 dBFS), sin cambiar el nivel general ni el retardo.
+  if (items.length) g.push(`${mixIn.join('')}amix=inputs=${mixIn.length}:duration=first:normalize=0,${LIMITER}[aout]`)
+  else g.push(`${src}anull[aout]`)
 
   const graph = g.join(';\n') + '\n'
   files.unshift({ name: GRAPH_FILE, content: graph })
@@ -196,6 +228,7 @@ export function buildRenderPlan(p: EditorProject, inp: RenderInputs): RenderPlan
     '-i',
     inp.sourcePath,
     ...inputArgs,
+    ...stickerArgs,
     '-/filter_complex',
     GRAPH_FILE,
     '-map',
@@ -223,6 +256,85 @@ export function buildRenderPlan(p: EditorProject, inp: RenderInputs): RenderPlan
     inp.outPath
   ]
   return { args, graph, files, durationMs: total, fps, warnings }
+}
+
+/** alimiter (ffmpeg -h filter=alimiter): sin auto-nivel y compensando el retardo de anticipación. */
+export const LIMITER = 'alimiter=limit=0.95:level=0:latency=1'
+
+/** atempo admite 0,5..100 por instancia: 0,25 = atempo=0.5,atempo=0.5. */
+export function atempoChain(speed: number): string {
+  const parts: number[] = []
+  let s = speed
+  while (s < 0.5 - 1e-9) {
+    parts.push(0.5)
+    s /= 0.5
+  }
+  while (s > 2 + 1e-9) {
+    parts.push(2)
+    s /= 2
+  }
+  parts.push(Number(s.toFixed(6)))
+  return parts.map((x) => `atempo=${x}`).join(',')
+}
+
+/** Vídeo de un segmento: normal, a otra velocidad o fotograma congelado (speed 0). */
+export function segmentVideo(s: VideoItem, fps: number, sourceMs: number): string {
+  const sp = speedOf(s)
+  if (sp === 0) {
+    const at = Math.max(0, Math.min(s.inMs, sourceMs - 100))
+    return `[0:v]trim=start=${sec(at)}:duration=0.5,setpts=PTS-STARTPTS,fps=${fps},trim=end_frame=1,tpad=stop_mode=clone:stop_duration=${sec(s.durationMs)},trim=duration=${sec(s.durationMs)},setpts=PTS-STARTPTS,format=yuv420p`
+  }
+  if (sp === 1) return `[0:v]trim=start=${sec(s.inMs)}:duration=${sec(s.durationMs)},setpts=PTS-STARTPTS,fps=${fps},format=yuv420p`
+  return `[0:v]trim=start=${sec(s.inMs)}:duration=${sec(s.durationMs * sp)},setpts=(PTS-STARTPTS)/${sp},fps=${fps},trim=duration=${sec(s.durationMs)},format=yuv420p`
+}
+
+/** Audio de un segmento con el mismo tiempo que su vídeo (silencio si está congelado). */
+export function segmentAudio(s: VideoItem, fmt: string): string {
+  const sp = speedOf(s)
+  if (sp === 0) return `anullsrc=r=48000:cl=stereo,atrim=duration=${sec(s.durationMs)},aformat=${fmt}`
+  const base = `[0:a]atrim=start=${sec(s.inMs)}:duration=${sec(s.durationMs * sp)},asetpts=PTS-STARTPTS,aformat=${fmt}`
+  return sp === 1 ? base : `${base},${atempoChain(sp)}`
+}
+
+/** Cadena de un audio (efecto de sonido o música): recorte, velocidad, volumen, fundidos y retraso. */
+export function audioItemChain(a: AudioItem): string {
+  const sp = speedOf(a)
+  const f: string[] = [`atrim=start=${sec(a.inMs)}:duration=${sec(a.durationMs * sp)}`, 'asetpts=PTS-STARTPTS', 'aformat=sample_rates=48000:channel_layouts=stereo']
+  if (sp !== 1) f.push(atempoChain(sp))
+  f.push(`volume=${a.volume.toFixed(3)}`)
+  const fi = Math.min(a.fadeInMs ?? 0, a.durationMs)
+  const fo = Math.min(a.fadeOutMs ?? 0, a.durationMs)
+  if (fi > 0) f.push(`afade=t=in:st=0:d=${sec(fi)}`)
+  if (fo > 0) f.push(`afade=t=out:st=${sec(a.durationMs - fo)}:d=${sec(fo)}`)
+  f.push(`adelay=delays=${Math.round(a.startMs)}:all=1`)
+  return f.join(',')
+}
+
+/** Argumentos de entrada de un sticker: PNG en bucle o WebM con alfa (decodificado con libvpx-vp9). */
+export function stickerInputArgs(st: StickerItem, fps: number, path: string): string[] {
+  if (st.media === 'imagen') return ['-loop', '1', '-framerate', String(fps), '-t', sec(st.durationMs + 100), '-i', path]
+  return ['-stream_loop', '-1', '-t', sec((st.durationMs + 100) * st.speed), '-c:v', 'libvpx-vp9', '-i', path]
+}
+
+/** Filtros de un sticker hasta la caja final (tamaño fijo `size`), con tiempos de la línea de tiempo. */
+export function stickerChain(st: StickerItem, fps: number): { chain: string; size: number } {
+  const b = stickerBox(st)
+  const e = stickerExprs(st, 't')
+  const S = sec(st.startMs)
+  const f: string[] = ['format=rgba', st.speed === 1 ? `setpts=PTS-STARTPTS+${S}/TB` : `setpts=(PTS-STARTPTS)/${st.speed}+${S}/TB`, `fps=${fps}`]
+  f.push(`scale=w='max(2,2*trunc(${b.w}*(${e.k})/2))':h='max(2,2*trunc(${b.h}*(${e.k})/2))':eval=frame:flags=bicubic`)
+  f.push(`pad=w=${b.box}:h=${b.box}:x=(ow-iw)/2:y=(oh-ih)/2:eval=frame:color=black@0`)
+  let size = b.box
+  if (st.rotation !== 0) {
+    f.push(`rotate=a=${((st.rotation * Math.PI) / 180).toFixed(6)}:c=none:ow=${b.rot}:oh=${b.rot}`)
+    size = b.rot
+  }
+  if (st.opacity < 1) f.push(`colorchannelmixer=aa=${st.opacity.toFixed(4)}`)
+  const fi = Math.min(st.fadeInMs, st.durationMs)
+  const fo = Math.min(st.fadeOutMs, st.durationMs)
+  if (fi > 0) f.push(`fade=t=in:st=${S}:d=${sec(fi)}:alpha=1`)
+  if (fo > 0) f.push(`fade=t=out:st=${sec(st.startMs + st.durationMs - fo)}:d=${sec(fo)}:alpha=1`)
+  return { chain: f.join(','), size }
 }
 
 /**
@@ -280,7 +392,7 @@ export function parseProgress(chunk: string): number | null {
  */
 export function transcribeAudioArgs(p: EditorProject, sourcePath: string, out: string): string[] {
   const segs = p.tracks.video
-  const parts = segs.map((s, i) => `[0:a]atrim=start=${sec(s.inMs)}:duration=${sec(s.durationMs)},asetpts=PTS-STARTPTS[s${i}]`)
+  const parts = segs.map((s, i) => `${segmentAudio(s, 'sample_rates=48000:channel_layouts=stereo')}[s${i}]`)
   const graph = segs.length === 1 ? `${parts[0]!.replace(/\[s0\]$/, '')}[a]` : `${parts.join(';')};${segs.map((_, i) => `[s${i}]`).join('')}concat=n=${segs.length}:v=0:a=1[a]`
   return ['-hide_banner', '-nostdin', '-y', '-i', sourcePath, '-filter_complex', graph, '-map', '[a]', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', '-progress', 'pipe:1', '-nostats', out]
 }

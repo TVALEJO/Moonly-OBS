@@ -38,4 +38,4 @@ Textos de la interfaz y errores en español. Estilo visual: violeta nocturno, si
   Cámara: `resources/editor/detect.py` (OpenCV 4.x, Haar) + `src/shared/editor/reframe.ts`. Lotes: `src/shared/editor/presets.ts`.
 - Biblioteca (`src/main/library`, `src/shared/library.ts`, LibraryScreen): índice `node:sqlite`, ZIP propio seguro (`zip.ts`),
   descargas con anti-SSRF (`fetch.ts`). Archivos servidos por `oc-media://lib/<id>/<file|thumb>`. Claves de Freesound/GIPHY sólo por entorno.
-
+  Editor + biblioteca: `src/shared/editor/stickers.ts` (pista de stickers, animaciones JS = expresiones ffmpeg), `LibraryPanel.tsx`; velocidad/congelado por segmento en `model.ts`/`renderPlan.ts`.

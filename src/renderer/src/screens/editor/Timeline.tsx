@@ -8,7 +8,7 @@ import { startDrag } from './Canvas'
 
 export type TimelineSel = { track: TrackKind; id: string } | null
 
-const SOON: Partial<Record<TrackKind, string>> = { subtitles: 'Genera los subtítulos en el panel Subtítulos', effects: 'Botón Efecto: zoom de impacto, flash o vibración' }
+const SOON: Partial<Record<TrackKind, string>> = { subtitles: 'Genera los subtítulos en el panel Subtítulos', effects: 'Botón Efecto o Efectos rápidos', stickers: 'Arrastra aquí memes y stickers del panel' }
 const LABEL_W = 132
 
 export function fmtTime(ms: number): string {
@@ -82,9 +82,10 @@ export function Timeline(props: {
   for (let s = 0; s <= total / 1000 + step; s += step) ticks.push(s)
 
   const itemLabel = (track: TrackKind, it: any): string => {
-    if (track === 'video') return `Clip ${fmtTime(it.inMs)}`
+    if (track === 'video') return it.speed === 0 ? 'Congelado' : it.speed != null && it.speed !== 1 ? `Clip ${fmtTime(it.inMs)} · ${it.speed}×` : `Clip ${fmtTime(it.inMs)}`
     if (track === 'elements') return it.text || 'Texto'
-    if (track === 'sfx' || track === 'music') return it.asset
+    if (track === 'sfx' || track === 'music') return it.lib?.name ?? it.asset
+    if (track === 'stickers') return it.lib?.name ?? 'Sticker'
     if (track === 'subtitles') return it.words.map((w: { text: string }) => w.text).join(' ')
     if (track === 'effects') return EFFECT_LABELS[it.kind as EffectKind] ?? ''
     return ''

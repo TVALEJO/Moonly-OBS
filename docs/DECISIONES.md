@@ -58,4 +58,7 @@
 | 54 | Anti-SSRF: DNS resuelto por la app, todas las IP deben ser públicas (`net.BlockList`) y la conexión se fija a la IP comprobada; redirecciones manuales | Evita que un enlace apunte a `localhost`, a la red de casa o a metadatos (169.254.169.254), también con DNS rebinding. | Lista negra de nombres. |
 | 55 | Sin Tenor | Google cerró la API de Tenor a terceros el 30/06/2026. | — |
 | 56 | Las claves de Freesound/GIPHY sólo por variable de entorno y nunca en registros (se enmascaran `token=` y `api_key=`) | Lo pide la especificación; así no viajan en el repositorio ni en los ajustes. | Guardarlas en ajustes. |
-
+| 57 | Stickers como pista propia con animaciones por expresiones (`scale`/`rotate`/`overlay` con `eval=frame`) | Una sola función describe cada animación en JS y en ffmpeg; los tests comparan píxeles del render con la posición de la vista previa. | Pre-renderizar cada sticker animado. |
+| 58 | Velocidad por segmento de vídeo (`setpts` + `atempo`), congelar con `tpad=stop_mode=clone` | Filtros documentados en ffmpeg 9 (`ffmpeg -h filter=tpad`); un test mide la duración final y que los fotogramas congelados son idénticos. | `minterpolate` (lento). |
+| 59 | Mezcla final con `alimiter=limit=0.95:level=0:latency=1` | `level=0` evita la normalización automática del limitador; el test comprueba pico < −0,3 dBFS sumando sonidos fuertes. | `normalize=1` de amix (baja todo). |
+| 60 | Glitch con `rgbashift` + `noise`, viñeta con `vignette`, desenfoque con `gblur`, todos con `enable` | Filtros con soporte de línea de tiempo (T en `ffmpeg -filters`); la vista previa imita la viñeta con la misma curva cos⁴. | Shaders propios. |
