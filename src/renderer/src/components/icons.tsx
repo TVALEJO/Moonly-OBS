@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import logoUrl from '../assets/logo.png'
 
 /**
  * Iconos propios de OBS Companion: glifos de línea en cuadrícula de 24 px,
@@ -276,7 +277,7 @@ export function Tile({ name, size = 40, inactive }: { name: GlyphName; size?: Ti
   )
 }
 
-/** Marca de OBS Companion: azulejo grande con el glifo de emisión. */
+/** Marca de OBS Companion: el logo de la app. */
 export function BrandMark() {
-  return <Tile name="broadcast" size={40} />
+  return <img src={logoUrl} width={40} height={40} alt="" draggable={false} />
 }

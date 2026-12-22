@@ -1,5 +1,5 @@
 import type { AppState } from '@shared/state'
-import { Tile, type GlyphName } from './icons'
+import { BrandMark, Tile, type GlyphName } from './icons'
 import { Pill } from './ui'
 
 export type View = 'home' | 'wizard' | 'link' | 'clips' | 'editor' | 'library' | 'scenes' | 'plugins' | 'nettest' | 'settings'
@@ -50,7 +50,7 @@ export function Sidebar({ state, view, onView }: { state: AppState; view: View; 
   return (
     <aside className="sidebar">
       <div className="brand">
-        <Tile name="broadcast" size={40} />
+        <BrandMark />
         <div className="brand-text">
           <span className="brand-name">OBS Companion</span>
           <span className="chip chip-mono">v{state.appVersion}</span>
