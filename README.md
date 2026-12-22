@@ -1,3 +1,5 @@
+<p align="center"><img src="build/icon.png" width="120" alt="Logo de OBS Companion"></p>
+
 # OBS Companion
 
 App privada (uso personal) que simplifica y potencia **OBS Studio** sin modificarlo: controla el OBS oficial instalado mediante **obs-websocket v5** (integrado en OBS desde la versión 28) y sus archivos de configuración.
