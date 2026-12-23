@@ -25,7 +25,7 @@ export function ObsCard({ state, step }: { state: AppState; step?: number }) {
       {!installed ? (
         <>
           <p className="muted">
-            OBS Companion controla el OBS oficial, no lo incluye. Instálalo desde obsproject.com y vuelve aquí.
+            Moonly OBS controla el OBS oficial, no lo incluye. Instálalo desde obsproject.com y vuelve aquí.
           </p>
           <div className="row">
             <Button icon="download" onClick={() => void window.companion.openObsDownload()}>

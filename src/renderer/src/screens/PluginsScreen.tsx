@@ -14,7 +14,7 @@ const STATE_PILL: Record<PluginView['state'], { label: string; tone: 'ok' | 'war
 
 /**
  * Por qué te sirve cada plugin del catálogo, según el papel de esta PC. La PC de juego debe hacer lo
- * mínimo (más FPS en el juego); la Mac, que monta y emite, es donde van los extras.
+ * mínimo (más FPS en el juego); la de emisión, que monta y emite, es donde van los extras.
  */
 const RECOMMEND: Record<'broadcast' | 'game', Record<string, string>> = {
   broadcast: {
@@ -25,10 +25,10 @@ const RECOMMEND: Record<'broadcast' | 'game', Record<string, string>> = {
     'vertical-canvas': 'Emite o graba a la vez en vertical (9:16) para sacar shorts y TikToks del directo.',
     'source-record': 'Graba aparte sólo el juego o sólo tu cámara, ideal para editar después.',
     'background-removal': 'Quita el fondo de tu webcam sin pantalla verde. Mejor aquí que en la PC de juego.',
-    'multi-rtmp': 'Emite a Kick y a otra plataforma a la vez desde esta Mac.'
+    'multi-rtmp': 'Emite a Kick y a otra plataforma a la vez desde este equipo.'
   },
   game: {
-    distroav: 'Imprescindible para enviar el juego por NDI a la Mac. En esta PC no instales nada más: cuanto menos haga OBS aquí, más FPS en el juego.'
+    distroav: 'Imprescindible para enviar el juego por NDI a la PC de emisión. En esta PC no instales nada más: cuanto menos haga OBS aquí, más FPS en el juego.'
   }
 }
 

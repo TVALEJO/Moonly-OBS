@@ -6,7 +6,7 @@
     {
       "id": "distroav",
       "name": "DistroAV (NDI)",
-      "description": "Envía y recibe vídeo por NDI en la red local. Lo usa OBS Companion para unir las dos PCs.",
+      "description": "Envía y recibe vídeo por NDI en la red local. Lo usa Moonly OBS para unir las dos PCs.",
       "repo": "DistroAV/DistroAV",
       "homepage": "https://github.com/DistroAV/DistroAV",
       "version": "6.2.2",

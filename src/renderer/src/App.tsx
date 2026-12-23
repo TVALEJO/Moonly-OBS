@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Backdrop } from './backdrop/Backdrop'
 import { Glyph } from './components/icons'
 import { Sidebar, viewsFor, type View } from './components/Sidebar'
 import { ClipsScreen } from './screens/ClipsScreen'
@@ -26,7 +27,7 @@ const TITLES: Record<View, { title: string; lede: (game: boolean) => string }> =
   },
   nettest: { title: 'Test de red', lede: () => 'Comprueba si tu red aguanta el envío antes de jugar.' },
   settings: { title: 'Ajustes', lede: (game) => (game ? 'Apariencia, rol de este equipo y registros.' : 'Apariencia, copias de seguridad de OBS, rol de este equipo y registros.') },
-  home: { title: 'Inicio', lede: () => 'Todo lo importante de un vistazo: directo, escenas, clips y la PC de juego.' },
+  home: { title: 'Inicio', lede: () => 'Tu señal, de la partida al público.' },
   wizard: { title: 'Asistente', lede: () => 'Transmitir o grabar en tres pasos, con la mejor configuración para tu equipo.' },
   clips: { title: 'Clips', lede: (game) => (game ? 'Guarda jugadas desde esta PC con un atajo de teclado.' : 'Guarda las mejores jugadas y súbelas a la nube.') },
   editor: { title: 'Editor', lede: () => 'Convierte tus clips en vídeos verticales para TikTok, Shorts y Reels. Todo en local, sin marca de agua.' },
@@ -67,9 +68,12 @@ export function App() {
   const game = role === 'game'
   const allowed = viewsFor(role)
   const current: View = view && allowed.includes(view) ? view : game ? 'link' : 'home'
+  // Sin fondo en el tema claro (liso) ni en el editor: allí la GPU es para el vídeo.
+  const backdrop = state.settings.theme === 'dark' && !(role && current === 'editor')
 
   return (
     <div className={`app platform-${state.platform}`}>
+      {backdrop && <Backdrop live={state.obs.streaming || state.obs.recording} still={game} />}
       {!role ? (
         <RoleScreen state={state} />
       ) : (

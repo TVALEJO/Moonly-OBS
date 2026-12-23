@@ -1,5 +1,5 @@
 import type { AppState } from '@shared/state'
-import { Glyph, Tile, type GlyphName } from '../components/icons'
+import { BrandMark, Glyph, Tile, type GlyphName } from '../components/icons'
 import { ErrorNote } from '../components/ui'
 import { useAction } from '../store'
 
@@ -9,10 +9,9 @@ export function RoleScreen({ state }: { state: AppState }) {
   return (
     <main className="role-screen">
       <div className="role-intro">
-        <Tile name="broadcast" size={52} />
-        <p className="eyebrow">Primer arranque en esta PC</p>
+        <BrandMark />
         <h1>¿Qué hará esta computadora?</h1>
-        <p className="lede">Elige una vez por equipo. Puedes cambiarlo después en Ajustes.</p>
+        <p className="lede">Bienvenido a Moonly OBS. Se elige una vez por equipo y se cambia en Ajustes.</p>
       </div>
       <div className="role-grid">
         <RoleCard
