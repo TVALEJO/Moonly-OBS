@@ -74,7 +74,7 @@ function createWindow(): void {
     minWidth: 960,
     minHeight: 640,
     backgroundColor: '#08070d',
-    title: 'OBS Companion',
+    title: 'Moonly OBS',
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     show: false,
     webPreferences: {

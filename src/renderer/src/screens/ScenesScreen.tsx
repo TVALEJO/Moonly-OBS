@@ -3,6 +3,7 @@ import type { SerializedError } from '@shared/errors'
 import type { RemoteMicInfo } from '@shared/types'
 import type { MicPreset, SceneTemplateResult, TransitionChoice } from '@shared/features'
 import type { AppState } from '@shared/state'
+import { Glyph } from '../components/icons'
 import { Button, Card, Choice, ErrorNote, Meter, Pill, Segmented, Switch } from '../components/ui'
 import { useAction } from '../store'
 
@@ -17,9 +18,11 @@ export function ScenesScreen({ state }: { state: AppState }) {
     )
   return (
     <div className="grid">
-      <TemplatesCard state={state} />
+      <div className="stack">
+        <TemplatesCard state={state} />
+        <TransitionCard state={state} />
+      </div>
       <SceneImagesCard state={state} />
-      <TransitionCard state={state} />
       <MicSection state={state} />
     </div>
   )
@@ -84,19 +87,19 @@ function SceneImagesCard({ state }: { state: AppState }) {
           return (
             <li key={s.key}>
               <div className="grow">
-                <div>{s.name}</div>
+                <div className="setting-name">{s.name}</div>
                 <div className="muted small ellipsis" title={file ?? ''}>{file ? `Imagen: ${file.split(/[\\/]/).pop()}` : s.hint}</div>
               </div>
-              <Button variant="ghost" size="sm" onClick={() => void go.run(s.scene)}>
-                Ver
-              </Button>
+              <button className="icon-btn" title={`Ver ${s.name} en OBS`} aria-label={`Ver ${s.name} en OBS`} onClick={() => void go.run(s.scene)}>
+                <Glyph name="play" size={16} />
+              </button>
               {file && (
-                <Button variant="ghost" size="sm" icon="trash" pending={clear.pending} onClick={() => void clear.run(s.key)}>
-                  Quitar
-                </Button>
+                <button className="icon-btn" title="Quitar imagen" aria-label={`Quitar imagen de ${s.name}`} disabled={clear.pending} onClick={() => void clear.run(s.key)}>
+                  <Glyph name="trash" size={16} />
+                </button>
               )}
               <Button variant="secondary" size="sm" icon="folder" pending={choose.pending} onClick={() => void choose.run(s.key)}>
-                {file ? 'Cambiar' : 'Elegir imagen'}
+                {file ? 'Cambiar' : 'Elegir'}
               </Button>
             </li>
           )
@@ -167,7 +170,7 @@ const PRESETS: { value: MicPreset; title: string; text: string }[] = [
   { value: 'asmr', title: 'Voz suave (ASMR)', text: 'Voz baja y tranquila: más cálida, cercana y con aire, sin cortar susurros.' }
 ]
 
-/** En la Mac emparejada el micro puede estar en la PC de juego (por defecto) o en la propia Mac. */
+/** Con las PCs emparejadas, el micro puede estar en la de juego (por defecto) o en este equipo. */
 function MicSection({ state }: { state: AppState }) {
   const paired = state.settings.role === 'broadcast' && !!state.settings.pairedPeer
   const source = paired ? state.settings.micSource : 'local'
@@ -177,7 +180,7 @@ function MicSection({ state }: { state: AppState }) {
       value={source}
       options={[
         { value: 'game', label: `PC de juego (${state.settings.pairedPeer!.name})` },
-        { value: 'local', label: 'Esta Mac' }
+        { value: 'local', label: 'Este equipo' }
       ]}
       onChange={(v) => void window.companion.updateSettings({ micSource: v })}
     />
@@ -214,7 +217,7 @@ function RemoteMicCard({ state, picker }: { state: AppState; picker: React.React
     <Card title="Micrófono guiado" icon="mic" wide aside={<Pill tone={info ? 'ok' : err ? 'bad' : 'idle'}>{info ? `Micro en ${name}` : err ? 'Sin conexión' : 'Conectando…'}</Pill>}>
       {picker}
       <p className="muted small">
-        El micro se captura en el OBS de {name}, dentro de la escena que se envía ({info?.scene ?? 'Companion - Envío'}), así llega a esta Mac junto con el juego, sin desfase. Los filtros se ponen allí.
+        El micro se captura en el OBS de {name}, dentro de la escena que se envía ({info?.scene ?? 'Companion - Envío'}), así llega a este equipo junto con el juego, sin desfase. Los filtros se ponen allí.
       </p>
       <div className="form-grid">
         <label className="field">

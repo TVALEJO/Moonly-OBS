@@ -12,7 +12,7 @@ const SECONDS = [15, 30, 60, 120]
 export function ClipsScreen({ state, onEdit }: { state: AppState; onEdit?: (clip: string) => void }) {
   const game = state.settings.role === 'game'
   return (
-    <div className="grid">
+    <div className={game ? 'grid' : 'grid grid-clips'}>
       <HotkeyCard state={state} />
       {!game && <ClipListCard state={state} onEdit={onEdit} />}
       {!game && <CloudCard state={state} />}
@@ -78,12 +78,14 @@ function ClipListCard({ state, onEdit }: { state: AppState; onEdit?: (clip: stri
         <ul className="list">
           {f.clips.map((c) => (
             <li key={c.file}>
-              <Glyph name="clip" size={16} />
-              <span className="grow ellipsis" title={c.name}>
-                {c.name}
+              <span className="grow">
+                <span className="clip-name ellipsis" title={c.name}>
+                  {c.name}
+                </span>
+                <span className="muted small">
+                  {fmtDate(c.createdAt)} · {fmtBytes(c.size)}
+                </span>
               </span>
-              <span className="muted small">{fmtBytes(c.size)}</span>
-              <span className="muted small">{fmtDate(c.createdAt)}</span>
               {onEdit && (
                 <Button variant="ghost" size="sm" icon="scissors" onClick={() => onEdit(c.file)}>
                   Editar
@@ -156,7 +158,7 @@ function CloudCard({ state }: { state: AppState }) {
           <details className="howto">
             <summary>Cómo conseguir tu ID de cliente de Google (una vez, gratis)</summary>
             <ol className="steps">
-              <li>Abre Google Cloud Console y crea un proyecto (por ejemplo "OBS Companion").</li>
+              <li>Abre Google Cloud Console y crea un proyecto (por ejemplo "Moonly OBS").</li>
               <li>Activa la API de {kind === 'gdrive' ? 'Google Drive' : 'YouTube Data v3'} en "APIs y servicios".</li>
               <li>En "Pantalla de consentimiento" elige "Externo" y añádete como usuario de prueba.</li>
               <li>En "Credenciales" crea un "ID de cliente de OAuth" de tipo "App de escritorio".</li>

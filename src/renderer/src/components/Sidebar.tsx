@@ -38,7 +38,7 @@ export function Sidebar({ state, view, onView }: { state: AppState; view: View; 
 
   const renderItem = (i: Item, key: string) => (
     <button key={key} className={`nav-item ${i.id === view ? 'nav-on' : ''}`} onClick={() => onView(i.id)} aria-current={i.id === view ? 'page' : undefined}>
-      <Tile name={i.icon} size={26} inactive={i.id !== view} />
+      <Tile name={i.icon} size={26} />
       <span className="nav-label">{i.label}</span>
       {i.id === 'clips' && role === 'broadcast' && state.features.uploads.some((u) => u.status === 'uploading') && <span className="chip chip-accent">Subiendo</span>}
       {i.id === 'editor' && Object.values(state.editor.jobs).some((j) => j.status === 'running') && <span className="chip chip-accent">Exportando</span>}
@@ -51,13 +51,13 @@ export function Sidebar({ state, view, onView }: { state: AppState; view: View; 
     <aside className="sidebar">
       <div className="brand">
         <BrandMark />
-        <div className="brand-text">
-          <span className="brand-name">OBS Companion</span>
-          <span className="chip chip-mono">v{state.appVersion}</span>
+        <div>
+          <div className="brand-name">Moonly OBS</div>
+          <div className="brand-meta">
+            <b>v{state.appVersion}</b> · {role === 'game' ? 'PC de juego' : 'PC de emisión'}
+          </div>
         </div>
       </div>
-
-      <div className="role-switch">{role === 'game' ? 'PC de juego' : 'PC de emisión'}</div>
 
       <nav className="nav" aria-label="Secciones">
         {role === 'game' ? (

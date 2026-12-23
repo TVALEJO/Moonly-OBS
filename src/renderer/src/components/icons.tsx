@@ -259,8 +259,8 @@ export function Glyph({ name, size = 24, className }: { name: GlyphName; size?: 
 export type TileSize = 52 | 40 | 26
 
 /**
- * Azulejo de función: degradado violeta, bisel superior, sombra interior y
- * la firma de OBS Companion (dos arcos de señal translúcidos en la esquina).
+ * Azulejo de función: violeta liso con
+ * la firma de la app (dos arcos de señal translúcidos en la esquina).
  */
 export function Tile({ name, size = 40, inactive }: { name: GlyphName; size?: TileSize; inactive?: boolean }) {
   const glyph = size === 52 ? 26 : size === 40 ? 20 : 14
@@ -277,7 +277,7 @@ export function Tile({ name, size = 40, inactive }: { name: GlyphName; size?: Ti
   )
 }
 
-/** Marca de OBS Companion: el logo de la app. */
+/** Marca de Moonly OBS: el logo de la app. */
 export function BrandMark() {
   return <img src={logoUrl} width={40} height={40} alt="" draggable={false} />
 }

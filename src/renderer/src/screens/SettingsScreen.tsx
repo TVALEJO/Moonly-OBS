@@ -49,32 +49,34 @@ export function SettingsScreen({ state }: { state: AppState }) {
 
       <UpdateCard state={state} />
 
-      <Card title="Derechos de autor" icon="shield">
-        <div className="setting-row">
-          <div>
-            <div className="setting-name">Aviso de material sin licencia verificada</div>
-            <p className="muted small">
-              Al importar o insertar material con derechos sin verificar y al exportar un vídeo que lo usa.{' '}
-              {state.editor.library.settings.consent ? `Aceptado el ${fmtDate(state.editor.library.settings.consent.acceptedAt)}.` : 'Todavía no aceptado.'}
-            </p>
+      <div className="stack">
+        <Card title="Derechos de autor" icon="shield">
+          <div className="setting-row">
+            <div>
+              <div className="setting-name">Aviso de material sin licencia verificada</div>
+              <p className="muted small">
+                Al importar o insertar material con derechos sin verificar y al exportar un vídeo que lo usa.{' '}
+                {state.editor.library.settings.consent ? `Aceptado el ${fmtDate(state.editor.library.settings.consent.acceptedAt)}.` : 'Todavía no aceptado.'}
+              </p>
+            </div>
+            <Segmented<WarnMode>
+              label="Aviso de derechos"
+              value={state.editor.library.settings.warnMode}
+              onChange={(v) => void window.companion.librarySetWarnMode(v)}
+              options={(Object.keys(WARN_MODE_LABELS) as WarnMode[]).map((v) => ({ value: v, label: WARN_MODE_LABELS[v] }))}
+            />
           </div>
-          <Segmented<WarnMode>
-            label="Aviso de derechos"
-            value={state.editor.library.settings.warnMode}
-            onChange={(v) => void window.companion.librarySetWarnMode(v)}
-            options={(Object.keys(WARN_MODE_LABELS) as WarnMode[]).map((v) => ({ value: v, label: WARN_MODE_LABELS[v] }))}
-          />
-        </div>
-      </Card>
+        </Card>
 
-      <Card title="Registros" icon="logs">
-        <div className="setting-row">
-          <p className="muted grow">Archivos rotados para depurar. Nunca guardan contraseñas ni claves.</p>
-          <Button variant="secondary" icon="logs" onClick={() => void window.companion.openLogs()}>
-            Abrir carpeta
-          </Button>
-        </div>
-      </Card>
+        <Card title="Registros" icon="logs">
+          <div className="setting-row">
+            <p className="muted grow">Archivos rotados para depurar. Nunca guardan contraseñas ni claves.</p>
+            <Button variant="secondary" icon="logs" onClick={() => void window.companion.openLogs()}>
+              Abrir carpeta
+            </Button>
+          </div>
+        </Card>
+      </div>
     </div>
   )
 }
